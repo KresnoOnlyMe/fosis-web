@@ -52,8 +52,7 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
   // Urgent ticket in scope (matching mockup [E/260901/0001] FO Cut jalur backbone area Surabaya)
   const urgentTicket = useMemo(() => {
     return (
-      visibleTickets.find((t) => t.urgent || t.slaStatus === 'OVER SLA') ||
-      visibleTickets[0] ||
+      visibleTickets.find((t) => (t.urgent || t.isUrgent) || t.slaStatus === 'OVER SLA') ||
       null
     )
   }, [visibleTickets])
@@ -96,7 +95,7 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
   const showExport = canViewExportOperational(activeUser, 'dashboard', mode)
 
   return (
-    <div className="page dashboard-page-v2" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="page dashboard-page-v2" style={{ padding: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* 1. HERO BANNER: SELAMAT DATANG, FOSIS FIELD OPERATIONS */}
       <WelcomeBanner />
 
@@ -167,7 +166,7 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
           gap: 10
         }}
       >
@@ -193,7 +192,7 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
           title="SLA Compliance"
           value={`${metrics.slaPercent}%`}
           subtitle="Standard Handling"
-          accent={parseFloat(metrics.slaPercent) >= 80 ? '#12B76A' : '#F04438'}
+          accent={parseFloat(metrics.slaPercent) >= 80 ? '#12B76A' : '#0284C7'}
         />
         <MetricBox
           title="Estimated MTTR"
@@ -221,6 +220,7 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {showExport || showRecentActivity ? (
             <div
+              className="dashboard-split-layout"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(0, 1.8fr) minmax(320px, 1fr)',
@@ -289,7 +289,7 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
                             border: '1px solid #DDD6FE'
                           }}
                         >
-                          Super Admin Only
+                          Administration Hub Only
                         </span>
                         <span
                           style={{
@@ -351,10 +351,10 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
                         </div>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontSize: 12, fontWeight: 800, color: '#0F172A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {activeUser?.name || 'Super Admin'}
+                            {activeUser?.name || 'Administration Hub'}
                           </div>
                           <div style={{ fontSize: 10.5, color: '#64748B' }}>
-                            Role: <strong style={{ color: '#4F46E5' }}>{activeUser?.role || 'Super Admin'}</strong>
+                            Role: <strong style={{ color: '#4F46E5' }}>{activeUser?.role || 'Administration Hub'}</strong>
                           </div>
                         </div>
                       </div>
@@ -418,8 +418,8 @@ export default function DashboardPage({ onNavigate, onSelectTicket, onAdd }) {
                                       fontWeight: 900,
                                       padding: '2px 6px',
                                       borderRadius: 4,
-                                      background: isLogin ? '#DCFCE7' : '#FEE2E2',
-                                      color: isLogin ? '#15803D' : '#B91C1C',
+                                      background: isLogin ? '#DCFCE7' : '#E0F2FE',
+                                      color: isLogin ? '#15803D' : '#0369A1',
                                       flexShrink: 0
                                     }}
                                   >
@@ -564,7 +564,7 @@ function getActionBadgeBg(action = '') {
   const a = action.toUpperCase()
   if (a.includes('APPROVE') || a.includes('VERIFY')) return '#DCFCE7'
   if (a.includes('LOCK')) return '#FEF3C7'
-  if (a.includes('REJECT') || a.includes('DELETE')) return '#FEE2E2'
+  if (a.includes('REJECT') || a.includes('DELETE')) return '#E0F2FE'
   if (a.includes('CREATE') || a.includes('SUBMIT')) return '#EEF2FF'
   return '#F1F5F9'
 }
@@ -573,7 +573,7 @@ function getActionBadgeColor(action = '') {
   const a = action.toUpperCase()
   if (a.includes('APPROVE') || a.includes('VERIFY')) return '#15803D'
   if (a.includes('LOCK')) return '#B45309'
-  if (a.includes('REJECT') || a.includes('DELETE')) return '#DC2626'
+  if (a.includes('REJECT') || a.includes('DELETE')) return '#0284C7'
   if (a.includes('CREATE') || a.includes('SUBMIT')) return '#4338CA'
   return '#475569'
 }

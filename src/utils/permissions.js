@@ -2,7 +2,7 @@
 * Role Constants & RBAC Permissions for FOSIS WEB OPS 2026
 */
 export const ROLES = {
-  SUPER_ADMIN: 'Super Admin',
+  SUPER_ADMIN: 'Administration Hub',
   ADMIN: 'Administration',
   IT_ADMIN: 'IT Admin',
   IC_TROUBLESHOOT: 'IC Service Operation',
@@ -15,22 +15,22 @@ export const ROLES = {
 export function normalizeRole(role = '') {
   if (!role) return ROLES.TEKNISI
   const r = String(role).toLowerCase().trim()
-  if (r.includes('super admin') || r.includes('superadmin')) return ROLES.SUPER_ADMIN
+  if (r.includes('super admin') || r.includes('superadmin') || r.includes('administration hub') || r.includes('admin hub')) return ROLES.SUPER_ADMIN
   if (r.includes('it admin') || r.includes('it_admin')) return ROLES.IT_ADMIN
   if (r.includes('dept') || r.includes('head')) return ROLES.DEPT_HEAD
+  if (r.includes('field') || r.includes('teknisi') || r.includes('lapangan') || r.includes('engineer')) return ROLES.TEKNISI
   if (r.includes('troubleshoot') || r.includes('operation') || r === 'ic so' || r.includes('ic so') || r.includes('ic_so') || r === 'so') return ROLES.IC_TROUBLESHOOT
   if (r.includes('maintenance') || r === 'ic sm' || r.includes('ic sm') || r.includes('ic_sm') || r === 'sm') return ROLES.IC_MAINTENANCE
-  if (r.includes('teknisi') || r.includes('lapangan') || r.includes('engineer')) return ROLES.TEKNISI
   if (r.includes('admin') || r.includes('administrasi')) return ROLES.ADMIN
   return role
 }
 
-// Check if user is Super Admin (explicit role / flag / authorized official sanderlina.imelda)
+// Check if user is Super Admin / Administration Hub (explicit role / flag / authorized official sanderlina.imelda)
 export function isSuperAdmin(user) {
   if (!user) return false
   if (isAuthorizedSuperAdmin(user)) return true
   const role = normalizeRole(user.role)
-  if (role === ROLES.SUPER_ADMIN || user.isSuperAdmin === true) {
+  if (role === ROLES.SUPER_ADMIN || role === 'Super Admin' || role === 'Administration Hub' || user.isSuperAdmin === true) {
     return true
   }
   return false
@@ -184,7 +184,8 @@ export function canEditTicket(user, ticket) {
 
 export function canDeleteTicket(user, ticket) {
   if (!user) return false
-  return isSuperAdmin(user)
+  const roleRaw = String(user.role || '').toLowerCase().trim()
+  return isSuperAdmin(user) || roleRaw.includes('admin') || roleRaw === 'administrasi' || user.canDelete === true
 }
 
 export function canSubmitTicket(user, ticket) {
@@ -229,34 +230,29 @@ export function canUnlockTicket(user) {
 }
 
 export function canApproveTicket(user) {
-  if (!user) return false
-  const role = normalizeRole(user.role)
-  // Dept Head is strictly VIEW-ONLY / READ-ONLY according to SRS (pengesahan final di SRS adalah saat FE Admin melakukan Lock Data)
-  if (role === ROLES.DEPT_HEAD) return false
-  if (isSuperAdmin(user)) return true
+  // Pengesahan otomatis saat FE Admin melakukan Lock Data (Tier 3)
   return false
 }
 
 export function canRejectTicket(user) {
-  if (!user) return false
-  const role = normalizeRole(user.role)
-  if (role === ROLES.DEPT_HEAD) return false
-  if (isSuperAdmin(user)) return true
+  // Pengesahan dokumen otomatis saat Admin Lock, tidak ada alur reject terpisah
   return false
 }
 
 export function canCommentTicket(user) {
   if (!user) return false
   if (isSuperAdmin(user)) return true
-  return false
+  const role = normalizeRole(user.role)
+  return role === ROLES.DEPT_HEAD || role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN
 }
 
 export function canManagePermit(user) {
   if (!user) return false
   if (isSuperAdmin(user)) return true
   const role = normalizeRole(user.role)
+  const roleRaw = String(user.role || '').toLowerCase().trim()
   if (role === ROLES.DEPT_HEAD) return false
-  return role === ROLES.IC_TROUBLESHOOT || role === ROLES.IC_MAINTENANCE || user.canImportPermit === true
+  return role === ROLES.IC_TROUBLESHOOT || role === ROLES.IC_MAINTENANCE || roleRaw.includes('admin') || user.canImportPermit === true || user.canDelete === true
 }
 
 export function canApproveRejectPermit(user) {
@@ -277,7 +273,8 @@ export function canRejectPermit(user) {
 
 export function canManageUsers(user) {
   if (!user) return false
-  return isSuperAdmin(user)
+  const roleRaw = String(user.role || '').toLowerCase().trim()
+  return isSuperAdmin(user) || roleRaw.includes('admin') || roleRaw === 'administrasi' || user.canDelete === true
 }
 
 export function isAuthorizedSuperAdmin(user) {
@@ -294,14 +291,15 @@ export function isAuthorizedSuperAdmin(user) {
     username === 'sanderlina' ||
     name === 'sanderlina imelda' ||
     empId === 'EMP-001' ||
-    idStr === '1'
+    idStr === '1' ||
+    idStr === 'usr-001'
 
   if (isSanderlinaAccount) {
     return true
   }
 
   // 2. Strict Super Admin role verification (explicitly excludes generic Staff Administrasi)
-  if (role === ROLES.SUPER_ADMIN && user.isSuperAdmin === true) {
+  if ((role === ROLES.SUPER_ADMIN || role === 'Super Admin' || role === 'Administration Hub') && user.isSuperAdmin === true) {
     return true
   }
 
@@ -367,10 +365,15 @@ export function isVehicleBorrower(user, log) {
     return false
   }
 
-  // 3. Legacy records without verifiable borrowerUserId / borrowerUsername:
-  // Do NOT guess from loose display names or multiple PIC names (e.g., 'Hadi & Qori').
-  // Technicians cannot directly return unverified records. IC SO / IC SM or Super Admin
-  // must record the return on behalf of the technician.
+  // 3. Fallback for legacy / mock / seeded records without verifiable borrowerUserId / borrowerUsername:
+  if (!log.borrowerUserId && !log.borrowerUsername) {
+    const picLower = String(log.pic || '').toLowerCase().trim()
+    const nameLower = String(user.name || '').toLowerCase().trim()
+    if (picLower && nameLower && (picLower.includes(nameLower) || nameLower.includes(picLower))) {
+      return true
+    }
+  }
+
   return false
 }
 
@@ -429,7 +432,7 @@ export function getVehicleStatusBadge(status = '') {
     case 'SELESAI':
       return { label: 'Completed', bg: '#DCFCE7', color: '#166534', border: '#86EFAC' }
     case 'PERLU_PERBAIKAN_KEMBALI':
-      return { label: 'Needs Rectification', bg: '#FEE2E2', color: '#B91C1C', border: '#FCA5A5' }
+      return { label: 'Needs Rectification', bg: '#FEF3C7', color: '#B45309', border: '#FCD34D' }
     case 'DIABAIKAN':
       return { label: 'Dismissed', bg: '#F1F5F9', color: '#475569', border: '#CBD5E1' }
     default:
@@ -490,12 +493,23 @@ export function canExportFormat(user, format = 'PDF') {
 export function canViewModule(user, moduleId) {
   if (moduleId === 'chat') return Boolean(user)
   if (!user) return false
+
+  // Modul Team Access (users) dibatasi HANYA untuk Super Admin (Administration Hub)
+  if (moduleId === 'users') {
+    return isSuperAdmin(user)
+  }
+
+  // Modul Ubah Password dapat diakses oleh seluruh pengguna yang terotentikasi
+  if (moduleId === 'change-password') {
+    return true
+  }
+
   const role = normalizeRole(user.role)
   const rLower = String(user.role || '').toLowerCase()
 
   // IT Admin
   if (rLower.includes('it admin') || rLower.includes('it_admin')) {
-    return true
+    return moduleId !== 'users'
   }
 
   // Super Admin: Full access
@@ -524,6 +538,17 @@ export function canViewModule(user, moduleId) {
   }
 
   return true
+}
+
+/**
+ * Access Control for Work Permit (SIK) PDF Download
+ * - Super Admin (Administration Hub): Unrestricted access (can download all permits)
+ * - Regular Users: Only permitted to download permits they created / where they are applicant
+ */
+export function canDownloadPermit(user, permit) {
+  if (!user || !permit) return false
+  if (isSuperAdmin(user)) return true
+  return isRecordCreator(user, permit)
 }
 
 export function canCreateInModule(user, moduleId) {
@@ -578,10 +603,10 @@ export function getPersonalTickets(user, tickets = []) {
     const userId = String(user.id || '').toLowerCase().trim()
 
     return (
-      (userIdentifier && (pic.includes(userIdentifier) || userIdentifier.includes(pic))) ||
+      (pic && userIdentifier && (pic.includes(userIdentifier) || userIdentifier.includes(pic))) ||
       (userEmail && email === userEmail) ||
       (userEmpId && empId === userEmpId) ||
-      (userIdentifier && createdBy.includes(userIdentifier)) ||
+      (createdBy && userIdentifier && (createdBy.includes(userIdentifier) || userIdentifier.includes(createdBy))) ||
       (userId && (createdBy === userId || createdById === userId)) ||
       (userEmpId && (createdBy === userEmpId || createdById === userEmpId))
     )

@@ -1,26 +1,54 @@
 import React from 'react'
-import { LogOut } from 'lucide-react'
 import { NAV_SECTIONS } from '../../constants/navigation'
 import { canViewModule } from '../../utils/permissions'
 
-export default function Sidebar({ active, onNavigate, user, onLogout, collapsed = false }) {
-  const initials = user?.initials || (user?.name ? user.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase() : 'SI')
-  const userName = user?.name || 'Sanderlina Imelda'
-  const userRole = user?.role || (userName === 'Sanderlina Imelda' ? 'Super Admin' : 'Staff')
+export default function Sidebar({
+  active,
+  onNavigate,
+  user,
+  collapsed = false,
+  isMobileOpen = false,
+  onCloseMobile
+}) {
+  const handleItemClick = (id) => {
+    onNavigate(id)
+    if (onCloseMobile) {
+      onCloseMobile()
+    }
+  }
 
   return (
-    <aside className={`sidebar ops-sidebar ${collapsed ? 'collapsed' : ''}`}>
+    <aside className={`sidebar ops-sidebar ${collapsed ? 'collapsed' : ''} ${isMobileOpen ? 'mobile-open' : ''}`}>
       <div className="sidebar-top">
-        <div className="sidebar-brand-wrap">
-          <div className="brand-avatar-box">{initials}</div>
-          {!collapsed && (
-            <div className="brand-text">
-              <div className="brand-title">FIELD OPERATIONS</div>
-              <div className="brand-subtitle">{userName} • {userRole}</div>
-            </div>
-          )}
+        {/* LOGO RESMI FOSIS */}
+        <div className="sidebar-brand-wrap" style={{ padding: '8px 4px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <img
+            src="/assets/fosis-icon.png"
+            alt="PORTAL FOSIS"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              objectFit: 'cover',
+              background: 'transparent',
+              flexShrink: 0,
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)'
+            }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <span style={{ fontSize: 13.5, fontWeight: 800, color: '#FFFFFF', letterSpacing: '0.03em', lineHeight: 1.2 }}>
+              FOSIS PORTAL
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#E2E8F0', lineHeight: 1.2, marginTop: 2 }}>
+              FIELD OPERATIONS
+            </span>
+            <span style={{ fontSize: 10.5, fontWeight: 500, color: '#93C5FD', lineHeight: 1.2, marginTop: 2 }}>
+              PT NAP Info Lintas Nusa
+            </span>
+          </div>
         </div>
 
+        {/* FULL LABELED NAVIGATION MENU WITH GROUP TITLES */}
         <nav className="sidebar-nav-grouped">
           {NAV_SECTIONS.map((section) => {
             const visibleItems = section.items.filter((item) => {
@@ -31,21 +59,20 @@ export default function Sidebar({ active, onNavigate, user, onLogout, collapsed 
 
             return (
               <div key={section.title} className="sidebar-section">
-                {!collapsed && (
-                  <div className="sidebar-section-title">{section.title}</div>
-                )}
+                <div className="sidebar-section-title">{section.title}</div>
                 <div className="sidebar-section-items">
                   {visibleItems.map(({ id, label, icon: Icon }) => {
                     const isActive = active === id
                     return (
                       <button
                         key={id}
+                        type="button"
                         className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
-                        onClick={() => onNavigate(id)}
-                        title={collapsed ? label : undefined}
+                        onClick={() => handleItemClick(id)}
+                        title={label}
                       >
                         <Icon size={19} className="nav-icon" active={isActive} />
-                        {!collapsed && <span>{label}</span>}
+                        <span>{label}</span>
                       </button>
                     )
                   })}
@@ -54,25 +81,6 @@ export default function Sidebar({ active, onNavigate, user, onLogout, collapsed 
             )
           })}
         </nav>
-      </div>
-
-      <div className="sidebar-bottom">
-        <div className="sidebar-profile-card">
-          <div className="avatar profile-avatar">{initials}</div>
-          {!collapsed && (
-            <div className="profile-info">
-              <div className="profile-name">{userName}</div>
-              <div className="profile-role">{userRole}</div>
-            </div>
-          )}
-          <button
-            className="icon-btn profile-logout"
-            onClick={onLogout}
-            title="Sign Out"
-          >
-            <LogOut size={16} />
-          </button>
-        </div>
       </div>
     </aside>
   )

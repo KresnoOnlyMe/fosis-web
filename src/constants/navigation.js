@@ -6,7 +6,7 @@ import {
   FileText,
   Workflow,
   Car,
-  MessageSquareText,
+  MessageSquareText
 } from 'lucide-react'
 
 export function DashboardIcon({ size = 19, className = '' }) {

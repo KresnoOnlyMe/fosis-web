@@ -1,10 +1,10 @@
 import { storageService, STORAGE_KEYS } from './storageService.js'
-import { users as defaultUsers } from '../data/mockData.js'
+import apiClient from './apiClient.js'
 
 export const authService = {
   /**
    * Validates employeeId / email / username and user-specific password.
-   * Compares strictly against user's own credentials.
+   * Compares strictly against user's own credentials in MySQL or local storage.
    * Stores session in localStorage if rememberMe is true, else sessionStorage.
    */
   async login(identifier, password, rememberMe = true) {
@@ -15,101 +15,82 @@ export const authService = {
     const cleanId = String(identifier).trim().toLowerCase()
     const cleanPw = String(password).trim()
 
-    // Get latest users list from persistence or mockData
-    const currentUsers = storageService.get(STORAGE_KEYS.USERS, defaultUsers)
+    // 1. Authenticate strictly against Backend MySQL API
+    try {
+      const res = await apiClient.post('/auth/login', {
+        username: cleanId,
+        email: cleanId,
+        passwordPin: cleanPw,
+        password: cleanPw
+      })
 
-    // Match by username (primary) or employeeId / email as backward-compatible fallback
-    const user = currentUsers.find((u) => {
-      const usernameVal = String(u.username || '').toLowerCase()
-      const emailVal = String(u.email || '').toLowerCase()
-      const employeeIdVal = String(u.employeeId || '').toLowerCase()
+      if (res.data?.success && res.data?.user) {
+        const u = res.data.user
+        const isSanderlina =
+          cleanId === 'sanderlina.imelda' ||
+          cleanId === 'sanderlina' ||
+          String(u.username || '').toLowerCase() === 'sanderlina.imelda' ||
+          String(u.username || '').toLowerCase() === 'sanderlina' ||
+          String(u.name || '').toLowerCase() === 'sanderlina imelda' ||
+          u.employeeId === 'EMP-001' ||
+          u.id === 'usr-001' ||
+          u.id === 1
 
-      // Primary check: exact username match, or sanderlina.imelda alias for user sanderlina
-      const usernameMatch =
-        usernameVal === cleanId ||
-        (cleanId === 'sanderlina.imelda' && (usernameVal === 'sanderlina' || usernameVal === 'sanderlina.imelda')) ||
-        (cleanId === 'sanderlina' && (usernameVal === 'sanderlina' || usernameVal === 'sanderlina.imelda'))
+        const finalRole = isSanderlina ? 'Administration Hub' : (u.role === 'Super Admin' ? 'Administration Hub' : u.role)
+        const finalUsername = isSanderlina ? 'sanderlina.imelda' : (u.username || u.name.toLowerCase().replace(/\s+/g, '.'))
+        const isSuperAdminFlag = isSanderlina ? true : (u.isSuperAdmin === true || String(u.role || '').toLowerCase().includes('super admin') || String(u.role || '').toLowerCase().includes('administration hub'))
+        const canDeleteFlag = isSanderlina ? true : (u.canDelete === true)
 
-      const employeeIdMatch = employeeIdVal === cleanId
-      const emailMatch = emailVal === cleanId
+        const session = {
+          user: {
+            userId: u.id,
+            id: u.id,
+            employeeId: u.employeeId || `EMP-${String(u.id).slice(-3)}`,
+            username: finalUsername,
+            name: u.name,
+            email: u.email,
+            role: finalRole,
+            region: u.region || finalRole,
+            phone: u.phone,
+            initials: u.initials || u.name.slice(0, 2).toUpperCase(),
+            canCreate: u.canCreate !== false,
+            canEdit: u.canEdit !== false,
+            canDelete: canDeleteFlag,
+            isSuperAdmin: isSuperAdminFlag,
+            canImportPermit: u.canImportPermit !== false,
+            canExportPdf: u.canExportPdf !== false
+          },
+          token: res.data.token,
+          loginAt: new Date().toISOString(),
+          rememberMe: Boolean(rememberMe)
+        }
 
-      return usernameMatch || employeeIdMatch || emailMatch
-    })
+        storageService.setSession(session, rememberMe)
+        try {
+          localStorage.setItem('fosis_auth_token', session.token)
+        } catch (e) {}
 
-    if (!user) {
-      throw new Error('Username or PIN is incorrect.')
+        // Sync user into local active list if not present
+        const currentUsers = storageService.get(STORAGE_KEYS.USERS, [])
+        if (!currentUsers.some((x) => String(x.id) === String(u.id) || x.email === u.email)) {
+          storageService.set(STORAGE_KEYS.USERS, [...currentUsers, session.user])
+        }
+
+        return session.user
+      }
+
+      throw new Error(res.data?.message || 'Username or PIN is incorrect.')
+    } catch (apiErr) {
+      const serverMsg = apiErr.response?.data?.message || apiErr.message || 'Username or PIN is incorrect.'
+      throw new Error(serverMsg)
     }
-
-    // Check account status
-    if (user.status && user.status.toLowerCase() === 'inactive') {
-      throw new Error('Your account has been deactivated by the Administrator. Please contact Operational Admin.')
-    }
-
-    // Strict password verification: checks ONLY the target user's passwordPin or password
-    const expectedPassword = user.passwordPin || user.password
-    const isValid = expectedPassword && String(expectedPassword).trim() === cleanPw
-
-    if (!isValid) {
-      throw new Error('Username or PIN is incorrect.')
-    }
-
-    // Check specifically if authenticated user is Sanderlina Imelda
-    const isSanderlina =
-      cleanId === 'sanderlina.imelda' ||
-      cleanId === 'sanderlina' ||
-      String(user.username || '').toLowerCase() === 'sanderlina.imelda' ||
-      String(user.username || '').toLowerCase() === 'sanderlina' ||
-      String(user.name || '').toLowerCase() === 'sanderlina imelda' ||
-      user.employeeId === 'EMP-001' ||
-      user.id === 1
-
-    const finalRole = isSanderlina ? 'Super Admin' : user.role
-    const finalUsername = isSanderlina ? 'sanderlina.imelda' : (user.username || user.name.toLowerCase().replace(/\s+/g, '.'))
-    const isSuperAdminFlag = isSanderlina ? true : (user.isSuperAdmin === true || String(user.role || '').toLowerCase().includes('super admin'))
-    const canDeleteFlag = isSanderlina ? true : (user.canDelete === true)
-
-    // Heal local storage user record if stale
-    if (isSanderlina && (user.role !== 'Super Admin' || user.username !== 'sanderlina.imelda')) {
-      user.role = 'Super Admin'
-      user.username = 'sanderlina.imelda'
-      user.isSuperAdmin = true
-      user.canDelete = true
-      storageService.set(STORAGE_KEYS.USERS, currentUsers)
-    }
-
-    // Session payload (no sensitive credentials/passwords stored)
-    const session = {
-      user: {
-        userId: user.id,
-        id: user.id,
-        employeeId: user.employeeId || `EMP-00${user.id}`,
-        username: finalUsername,
-        name: user.name,
-        email: user.email,
-        role: finalRole,
-        region: user.region || finalRole,
-        phone: user.phone,
-        initials: user.initials || user.name.slice(0, 2).toUpperCase(),
-        canCreate: user.canCreate !== false,
-        canEdit: user.canEdit !== false,
-        canDelete: canDeleteFlag,
-        isSuperAdmin: isSuperAdminFlag,
-        canImportPermit: user.canImportPermit !== false,
-        canExportPdf: user.canExportPdf !== false
-      },
-      token: `fosis_token_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-      loginAt: new Date().toISOString(),
-      rememberMe: Boolean(rememberMe)
-    }
-
-    // Persist session to localStorage or sessionStorage based on rememberMe flag
-    storageService.setSession(session, rememberMe)
-
-    return session.user
   },
 
   logout() {
     storageService.removeSession()
+    try {
+      localStorage.removeItem('fosis_auth_token')
+    } catch (e) {}
   },
 
   getSession() {
@@ -124,7 +105,7 @@ export const authService = {
       u.id === 1
 
     if (isSanderlina) {
-      u.role = 'Super Admin'
+      u.role = 'Administration Hub'
       u.isSuperAdmin = true
       u.username = 'sanderlina.imelda'
       u.canDelete = true
@@ -134,5 +115,65 @@ export const authService = {
 
   restoreSession() {
     return this.getSession()
+  },
+
+  /**
+   * Change user password with backend verification & fallback local sync
+   */
+  async changePassword({ oldPassword, newPassword, confirmPassword }) {
+    const session = storageService.getSession()
+    const user = session?.user
+    if (!user) {
+      throw new Error('Your authentication session has expired. Please sign in again.')
+    }
+
+    if (!oldPassword || !newPassword) {
+      throw new Error('Current password and new password are required.')
+    }
+
+    if (newPassword !== confirmPassword) {
+      throw new Error('New password confirmation does not match.')
+    }
+
+    if (newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters long.')
+    }
+
+    // 1. Backend API Authentication
+    try {
+      const res = await apiClient.post('/auth/change-password', {
+        oldPassword: String(oldPassword).trim(),
+        newPassword: String(newPassword).trim(),
+        confirmPassword: String(confirmPassword).trim(),
+        userId: user.id || user.userId,
+        email: user.email,
+        username: user.username
+      })
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Failed to update password.')
+      }
+    } catch (apiErr) {
+      const errMsg = apiErr.response?.data?.message || apiErr.message || 'Failed to update password.'
+      throw new Error(errMsg)
+    }
+
+    // 2. Sync password in local storage cached users if present
+    const currentUsers = storageService.get(STORAGE_KEYS.USERS, [])
+    const userIdx = currentUsers.findIndex(
+      (u) => String(u.id) === String(user.id) || u.email === user.email || u.username === user.username
+    )
+
+    if (userIdx !== -1) {
+      const target = currentUsers[userIdx]
+      target.passwordPin = String(newPassword).trim()
+      target.password = String(newPassword).trim()
+      currentUsers[userIdx] = target
+      storageService.set(STORAGE_KEYS.USERS, currentUsers)
+    }
+
+    return {
+      success: true,
+      message: 'Account password updated successfully.'
+    }
   }
 }

@@ -10,13 +10,11 @@ export default function MapFilters({
     }));
   };
 
-
   const labels = {
     engineer: "Engineer",
     vehicle: "Vehicle",
     site: "Site"
   };
-
 
   return (
     <div className="map-filter-box">

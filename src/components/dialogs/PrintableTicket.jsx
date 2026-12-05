@@ -185,17 +185,17 @@ export default function PrintableTicket({ ticket, onClose, currentUser }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '18px', borderBottom: '2px solid #1e3a8a', paddingBottom: '12px' }}>
           <div>
             <div style={{ fontSize: '28px', fontWeight: 900, letterSpacing: '-0.5px', color: '#1e3a8a', lineHeight: 1 }}>
-              FOSIS<span style={{ color: '#dc2626' }}>•</span>
+              FOSIS<span style={{ color: '#0284c7' }}>•</span>
             </div>
             <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '1.1px', color: '#475569', marginTop: '4px' }}>
-              NAP INFO LINTAS NUSA — FIELD OPERATIONS
+              PT NAP INFO LINTAS NUSA — FIELD OPERATIONS
             </div>
           </div>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '15px', fontWeight: 700, textDecoration: 'underline', letterSpacing: '0.5px' }}>
               OFFICIAL JOB RESULT REPORT (JRR / LHP)
             </div>
-            <div style={{ fontSize: '12px', fontWeight: 700, marginTop: '2px', color: '#dc2626' }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, marginTop: '2px', color: '#0284c7' }}>
               {subJudul}
             </div>
           </div>
@@ -211,7 +211,7 @@ export default function PrintableTicket({ ticket, onClose, currentUser }) {
           <DottedField label="Work Title" value={ticket.title || '-'} />
           <div style={{ display: 'flex', gap: '20px' }}>
             <DottedField flex={1.2} label="Location / Site" value={ticket.siteLocationName || ticket.site || '-'} />
-            <DottedField flex={1} label="Period" labelWidth="90px" value={`${ticket.bulan || 'SEPTEMBER'} ${ticket.tahun || '2026'}`} />
+            <DottedField flex={1} label="Period" labelWidth="90px" value={`${ticket.tanggal ? `${ticket.tanggal} ` : ''}${ticket.bulan || 'SEPTEMBER'} ${ticket.tahun || '2026'}`} />
           </div>
           <div style={{ display: 'flex', gap: '20px' }}>
             <DottedField flex={1.2} label="Engineer (PIC)" value={ticket.engineerName || ticket.pic || '-'} />
@@ -282,7 +282,25 @@ export default function PrintableTicket({ ticket, onClose, currentUser }) {
           )}
 
           <DottedField label="Materials Used" value={ticket.materialUsed || ticket.material || 'Standard FOSIS Operational Materials & PPE'} />
-          <DottedField label="OTDR / Photo Attachment" value={ticket.otdrPdfAttachments || ticket.otdrAttachments ? `OTDR Files: ${ticket.otdrPdfAttachments || ticket.otdrAttachments}` : 'Photo & OTDR documentation stored in database'} />
+          {(() => {
+            const rawOtdr = ticket.otdrPdfAttachments || ticket.otdrAttachments || ''
+            let displayOtdr = 'Photo & OTDR documentation stored in database'
+            if (Array.isArray(rawOtdr) && rawOtdr.length > 0) {
+              displayOtdr = rawOtdr.map((f) => (typeof f === 'string' ? f : f.name || 'OTDR File')).join(', ')
+            } else if (typeof rawOtdr === 'string' && rawOtdr.trim()) {
+              try {
+                const parsed = JSON.parse(rawOtdr)
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                  displayOtdr = parsed.map((f) => (typeof f === 'string' ? f : f.name || 'OTDR File')).join(', ')
+                } else {
+                  displayOtdr = rawOtdr
+                }
+              } catch {
+                displayOtdr = rawOtdr
+              }
+            }
+            return <DottedField label="OTDR / Photo Attachment" value={displayOtdr} />
+          })()}
           {ticket.deptHeadComment && (
             <DottedField label="Dept Head Note" value={ticket.deptHeadComment} />
           )}
@@ -323,7 +341,7 @@ export default function PrintableTicket({ ticket, onClose, currentUser }) {
           <div style={signBoxStyle}>
             <div style={signTitleStyle}>3. TEAM ADMIN</div>
             <div style={{ color: isFinalLocked ? '#166534' : '#94a3b8', fontWeight: 'bold', fontSize: '10px' }}>
-              {isFinalLocked ? '✓ LOCKED' : 'PENDING'}
+              {isFinalLocked ? '✓ LOCKED & VALID' : 'PENDING'}
             </div>
             <div style={{ marginTop: 'auto', borderTop: '1px solid #cbd5e1', paddingTop: '4px', textAlign: 'center' }}>
               <div style={{ fontWeight: 'bold', fontSize: '10.5px' }}>{ticket.lockedBy || 'FE Operations Admin'}</div>
@@ -334,12 +352,12 @@ export default function PrintableTicket({ ticket, onClose, currentUser }) {
           {/* Tier 4: Dept Head */}
           <div style={signBoxStyle}>
             <div style={signTitleStyle}>4. DEPT. HEAD</div>
-            <div style={{ color: isApproved ? '#166534' : '#94a3b8', fontWeight: 'bold', fontSize: '10px' }}>
-              {isApproved ? '✓ APPROVED' : 'PENDING'}
+            <div style={{ color: (isFinalLocked || isApproved) ? '#166534' : '#94a3b8', fontWeight: 'bold', fontSize: '10px' }}>
+              {isFinalLocked ? '✓ AUTO-VALIDATED' : (isApproved ? '✓ APPROVED' : 'PENDING')}
             </div>
             <div style={{ marginTop: 'auto', borderTop: '1px solid #cbd5e1', paddingTop: '4px', textAlign: 'center' }}>
-              <div style={{ fontWeight: 'bold', fontSize: '10.5px' }}>{ticket.approvedBy || 'Mas Rizki Firdaus'}</div>
-              <div style={{ fontSize: '9px', color: '#64748b' }}>{isApproved && ticket.approvedAt ? new Date(ticket.approvedAt).toLocaleDateString('en-US') : '-'}</div>
+              <div style={{ fontWeight: 'bold', fontSize: '10.5px' }}>{ticket.deptHeadCommentedBy || ticket.approvedBy || 'Mas Rizki Firdaus'}</div>
+              <div style={{ fontSize: '9px', color: '#64748b' }}>{(ticket.deptHeadCommentedAt || ticket.approvedAt || (isFinalLocked && ticket.lockedAt)) ? new Date(ticket.deptHeadCommentedAt || ticket.approvedAt || ticket.lockedAt).toLocaleDateString('en-US') : '-'}</div>
             </div>
           </div>
         </div>

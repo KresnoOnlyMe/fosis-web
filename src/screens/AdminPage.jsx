@@ -6,19 +6,10 @@ import {
   Search,
   Download,
   RotateCcw,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  XCircle,
   FileText,
   Send,
   Edit2,
-  X,
-  ChevronDown,
-  ShieldCheck,
-  Check,
-  MapPin,
-  Printer
+  X
 } from 'lucide-react'
 import { useFosis } from '../context/FosisContext'
 import { useToast } from '../context/ToastContext'
@@ -323,9 +314,9 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
           <div style={{ fontSize: 22, fontWeight: 900, color: '#0369A1', marginTop: 2 }}>{metrics.onHold}</div>
         </div>
 
-        <div style={metricCardStyle('#DC2626', '#FEE2E2')}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: '#991B1B' }}>CANCEL</div>
-          <div style={{ fontSize: 22, fontWeight: 900, color: '#DC2626', marginTop: 2 }}>{metrics.cancel}</div>
+        <div style={metricCardStyle('#0284C7', '#E0F2FE')}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: '#0369A1' }}>CANCEL</div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: '#0284C7', marginTop: 2 }}>{metrics.cancel}</div>
         </div>
       </div>
 
@@ -360,18 +351,18 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
               style={tabBtnStyle(viewMode === 'cards')}
             >
               <Files size={14} />
-              <span>Daftar Tiket &amp; Berkas ({filteredItems.length})</span>
+              <span>Tickets &amp; Records ({filteredItems.length})</span>
             </button>
           </div>
 
           <div style={{ fontSize: 11.5, color: '#64748B', fontWeight: 600 }}>
-            Menampilkan <strong>{filteredItems.length}</strong> dari <strong>{adminItems.length}</strong> data administrasi
+            Showing <strong>{filteredItems.length}</strong> of <strong>{adminItems.length}</strong> administrative records
           </div>
         </div>
 
         {/* 2-ROW HORIZONTAL FILTER TOOLBAR */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {/* Row 1: Search + Bulan + Tahun + Status + Reset */}
+          {/* Row 1: Search + Month + Year + Status + Reset */}
           <div
             style={{
               display: 'flex',
@@ -390,14 +381,14 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
                   setSearchQuery(e.target.value)
                   setCurrentPage(1)
                 }}
-                placeholder="Cari no tiket, judul, task, sub task, via, kategori, atau activity..."
+                placeholder="Search ticket no, title, task, sub task, channel, category, or activity..."
                 style={{ ...inputStyle, paddingLeft: 34, height: 40 }}
               />
             </div>
 
-            {/* Bulan */}
+            {/* Month */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              <span style={filterLabelStyle}>Bulan:</span>
+              <span style={filterLabelStyle}>Month:</span>
               <select
                 value={filterMonth}
                 onChange={(e) => {
@@ -564,24 +555,24 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, textAlign: 'left' }}>
               <thead style={{ position: 'sticky', top: 0, background: '#F8FAFC', zIndex: 10, borderBottom: '1px solid #E2E8F0' }}>
                 <tr>
-                  <th style={thStyle}>TANGGAL</th>
-                  <th style={thStyle}>BULAN</th>
-                  <th style={thStyle}>TAHUN</th>
+                  <th style={thStyle}>DATE</th>
+                  <th style={thStyle}>MONTH</th>
+                  <th style={thStyle}>YEAR</th>
                   <th style={thStyle}>TASK</th>
                   <th style={thStyle}>SUB TASK</th>
                   <th style={thStyle}>SUB TASK 1</th>
-                  <th style={thStyle}>VIA</th>
+                  <th style={thStyle}>CHANNEL</th>
                   <th style={thStyle}>STATUS</th>
-                  <th style={thStyle}>KATEGORI</th>
+                  <th style={thStyle}>CATEGORY</th>
                   <th style={thStyle}>ACTIVITY</th>
-                  <th style={thStyle}>AKSI</th>
+                  <th style={thStyle}>ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredItems.length === 0 ? (
                   <tr>
                     <td colSpan={11} style={{ textAlign: 'center', padding: '36px', color: '#94A3B8' }}>
-                      Tidak ada data administrasi yang cocok dengan filter.
+                      No administrative records match the selected filters.
                     </td>
                   </tr>
                 ) : (
@@ -643,7 +634,7 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
                                 padding: '3px 7px',
                                 fontSize: 10.5,
                                 fontWeight: 700,
-                                color: '#DC2626',
+                                color: '#0284C7',
                                 cursor: 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -658,7 +649,7 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
                             {canShareThisWA && (
                               <button
                                 type="button"
-                                title="Kirim WA PDF"
+                                title="Send PDF via WhatsApp"
                                 onClick={() => setPreviewTicket(row)}
                                 style={{
                                   border: 'none',
@@ -870,22 +861,22 @@ export default function AdminPage({ onAdd, onSelect, onEdit }) {
             setIsModalOpen(false)
             setEditingItem(null)
           }}
-          onSubmit={(formData) => {
+          onSubmit={async (formData) => {
             if (editingItem) {
-              const res = updateTicket(editingItem.id, formData)
+              const res = await updateTicket(editingItem.id, formData)
               if (res && res.success === false) {
                 warning(res.message || 'Failed to update administration record.')
               } else {
-                success('Administration record updated successfully!')
+                success(res?.message || 'Administration record updated successfully!')
                 setIsModalOpen(false)
                 setEditingItem(null)
               }
             } else {
-              const res = addTicket(formData)
+              const res = await addTicket(formData)
               if (res && res.success === false) {
                 warning(res.message || 'Failed to add administration record.')
               } else {
-                success('Administration record added successfully!')
+                success(res?.message || 'Administration record added successfully!')
                 setIsModalOpen(false)
                 setEditingItem(null)
               }
@@ -1085,7 +1076,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
             {/* Additional Input: Job Title (Required) */}
             <div>
               <label style={labelStyle}>
-                Job Title / Brief Summary <span style={{ color: '#EF4444' }}>*</span>
+                Job Title / Brief Summary <span style={{ color: '#0284C7' }}>*</span>
               </label>
               <input
                 type="text"
@@ -1102,7 +1093,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 1. DATE (Dropdown 1-31) */}
               <div>
                 <label style={labelStyle}>
-                  1. Date (1–31) <span style={{ color: '#EF4444' }}>*</span>
+                  1. Date (1–31) <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={tanggal}
@@ -1120,7 +1111,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 2. MONTH (Dropdown JANUARY - DECEMBER) */}
               <div>
                 <label style={labelStyle}>
-                  2. Month <span style={{ color: '#EF4444' }}>*</span>
+                  2. Month <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={bulan}
@@ -1138,7 +1129,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 3. YEAR (Dropdown 2025, 2026, 2027) */}
               <div>
                 <label style={labelStyle}>
-                  3. Year <span style={{ color: '#EF4444' }}>*</span>
+                  3. Year <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={tahun}
@@ -1159,7 +1150,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 4. TASK (Primary Task) */}
               <div>
                 <label style={labelStyle}>
-                  4. TASK (Primary Task) <span style={{ color: '#EF4444' }}>*</span>
+                  4. TASK (Primary Task) <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={task}
@@ -1177,7 +1168,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 5. SUB TASK */}
               <div>
                 <label style={labelStyle}>
-                  5. SUB TASK <span style={{ color: '#EF4444' }}>*</span>
+                  5. SUB TASK <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={subTask}
@@ -1198,7 +1189,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 6. SUB TASK 1 */}
               <div>
                 <label style={labelStyle}>
-                  6. SUB TASK 1 <span style={{ color: '#EF4444' }}>*</span>
+                  6. SUB TASK 1 <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={subTask1}
@@ -1216,7 +1207,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 7. Via (Communication Channel) */}
               <div>
                 <label style={labelStyle}>
-                  7. Via (Communication Channel) <span style={{ color: '#EF4444' }}>*</span>
+                  7. Via (Communication Channel) <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={via}
@@ -1238,7 +1229,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                   <label style={labelStyle}>
-                    8. Status <span style={{ color: '#EF4444' }}>*</span>
+                    8. Status <span style={{ color: '#0284C7' }}>*</span>
                   </label>
                   <span style={statusBadgeStyle(status)}>{status}</span>
                 </div>
@@ -1258,7 +1249,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
               {/* 9. Category */}
               <div>
                 <label style={labelStyle}>
-                  9. Category <span style={{ color: '#EF4444' }}>*</span>
+                  9. Category <span style={{ color: '#0284C7' }}>*</span>
                 </label>
                 <select
                   value={kategori}
@@ -1277,7 +1268,7 @@ function AdminFormModal({ isOpen, item, currentUser, onClose, onSubmit }) {
             {/* Administrative Parameters Row 5: 10. Activity */}
             <div>
               <label style={labelStyle}>
-                10. Activity <span style={{ color: '#EF4444' }}>*</span>
+                10. Activity <span style={{ color: '#0284C7' }}>*</span>
               </label>
               <select
                 value={activity}

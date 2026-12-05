@@ -3,7 +3,6 @@ import {
   X,
   Save,
   MapPin,
-  ExternalLink,
   ShieldCheck,
   Wrench,
   FileText,
@@ -253,6 +252,8 @@ export default function AddTicketDialog({
   const [otdrAttachments, setOtdrAttachments] = useState([])
   const [workPhotos, setWorkPhotos] = useState([])
   const fileInputRef = useRef(null)
+  const otdrInputRef = useRef(null)
+  const backdropMouseDownRef = useRef(false)
   const { warning } = useToast()
 
   // Troubleshoot Parameters (Jetpack Compose / Image 3)
@@ -270,8 +271,8 @@ export default function AddTicketDialog({
   const [maintenanceStatus, setMaintenanceStatus] = useState(FOSIS_CONSTANTS.STATUS_MAINTENANCE[0])
   const [taskType, setTaskType] = useState(FOSIS_CONSTANTS.TASK_TYPE_MAINTENANCE[0])
 
-  // Administrasi Parameters (Jetpack Compose / Image 2)
-  const [tanggal, setTanggal] = useState(5)
+  // Date, Month, Year & Administrasi Parameters
+  const [tanggal, setTanggal] = useState(new Date().getDate() || 1)
   const [adminTask, setAdminTask] = useState(FOSIS_CONSTANTS.TASK_ADMIN[0])
   const [subTask, setSubTask] = useState(FOSIS_CONSTANTS.SUB_TASK_ADMIN[0])
   const [subTask1, setSubTask1] = useState(FOSIS_CONSTANTS.SUB_TASK_1_ADMIN[0])
@@ -304,11 +305,41 @@ export default function AddTicketDialog({
         setInfraActivity(ticketData.infraActivity || ticketData.detailAktivitas || 'Splicing Tray Core')
 
         setMaterialUsed(ticketData.materialUsed || ticketData.material || '')
-        const rawOtdr = ticketData.otdrAttachments || ticketData.otdrPdfAttachments || ''
+        const rawOtdr = ticketData.otdrAttachments || ticketData.otdrPdfAttachments || []
         if (Array.isArray(rawOtdr)) {
-          setOtdrAttachments(rawOtdr)
-        } else if (rawOtdr) {
-          setOtdrAttachments(String(rawOtdr).split(';').map(x => x.trim()).filter(Boolean))
+          setOtdrAttachments(rawOtdr.map((item, idx) => {
+            if (typeof item === 'string') {
+              return {
+                id: `otdr-legacy-${idx}`,
+                name: item,
+                size: null,
+                sizeFormatted: '',
+                dataUrl: null,
+                uploadedAt: new Date().toISOString()
+              }
+            }
+            return item
+          }))
+        } else if (rawOtdr && typeof rawOtdr === 'string') {
+          try {
+            const parsed = JSON.parse(rawOtdr)
+            if (Array.isArray(parsed)) {
+              setOtdrAttachments(parsed)
+            } else {
+              throw new Error('Not array')
+            }
+          } catch {
+            setOtdrAttachments(
+              rawOtdr.split(';').map(x => x.trim()).filter(Boolean).map((name, idx) => ({
+                id: `otdr-legacy-${idx}`,
+                name,
+                size: null,
+                sizeFormatted: '',
+                dataUrl: null,
+                uploadedAt: new Date().toISOString()
+              }))
+            )
+          }
         } else {
           setOtdrAttachments([])
         }
@@ -333,7 +364,7 @@ export default function AddTicketDialog({
         setMaintenanceStatus(rawMnt)
         setTaskType(ticketData.taskType || FOSIS_CONSTANTS.TASK_TYPE_MAINTENANCE[0])
 
-        setTanggal(ticketData.tanggal || 5)
+        setTanggal(ticketData.tanggal ? parseInt(ticketData.tanggal, 10) : (new Date().getDate() || 1))
         setAdminTask(ticketData.adminTask || ticketData.task || FOSIS_CONSTANTS.TASK_ADMIN[0])
         setSubTask(ticketData.subTask || FOSIS_CONSTANTS.SUB_TASK_ADMIN[0])
         setSubTask1(ticketData.subTask1 || FOSIS_CONSTANTS.SUB_TASK_1_ADMIN[0])
@@ -360,9 +391,9 @@ export default function AddTicketDialog({
         setMaterialUsed('')
         setOtdrAttachments([])
         setWorkPhotos([])
-        setRedamanAwal('-28.5 dBm')
-        setTitikPutus('Core 4 (Tray 2)')
-        setRedamanAkhir('-18.2 dBm')
+        setRedamanAwal('')
+        setTitikPutus('')
+        setRedamanAkhir('')
         setStatusLink('UP')
         setRootCause(FOSIS_CONSTANTS.ROOT_CAUSE_TROUBLESHOOT[0])
         setImpact(FOSIS_CONSTANTS.IMPACT_TROUBLESHOOT[0])
@@ -388,7 +419,6 @@ export default function AddTicketDialog({
       }
     }
   }, [open, isEdit, ticketData, initialType, startWithTypePicker])
-
 
   if (!open) return null
 
@@ -417,16 +447,6 @@ export default function AddTicketDialog({
     const acts = getActivitiesForCategory(cat)
     if (acts.length > 0) {
       setInfraActivity(acts[0])
-      if (
-        !title ||
-        title.startsWith('Activity') ||
-        title.startsWith('Rectification') ||
-        title.startsWith('Splicing') ||
-        title.startsWith('Cable Pulling') ||
-        title.startsWith('Installation')
-      ) {
-        setTitle(`${acts[0]} ${cat}`)
-      }
     }
   }
 
@@ -512,7 +532,7 @@ export default function AddTicketDialog({
     setWorkPhotos((prev) => prev.filter((p) => p.id !== id))
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (!title.trim()) return
 
@@ -624,8 +644,8 @@ export default function AddTicketDialog({
         titikPutus,
         redamanAkhir,
         statusLink,
-        otdrAttachments: otdrAttachments.join(';'),
-        otdrPdfAttachments: otdrAttachments.join(';'),
+        otdrAttachments,
+        otdrPdfAttachments: otdrAttachments,
         workPhotos,
         secretNotes,
         notes: secretNotes
@@ -642,7 +662,7 @@ export default function AddTicketDialog({
       }
     }
 
-    const res = onSubmit?.(payload)
+    const res = await onSubmit?.(payload)
     if (res && res.success === false) {
       // Do not close dialog if submission failed
       return
@@ -654,12 +674,59 @@ export default function AddTicketDialog({
     window.open('https://maps.google.com/?q=-7.2575,112.7521', '_blank')
   }
 
-  const handleAddOtdr = () => {
-    if (otdrAttachments.length < 50) {
-      const nextNum = otdrAttachments.length + 1
-      const cleanSite = siteLocation.substring(0, 10).replace(/[^a-zA-Z0-9]/g, '_')
-      const fileName = `OTDR_Trace_${cleanSite || 'POP'}_Core${nextNum}.pdf`
-      setOtdrAttachments((prev) => [...prev, fileName])
+  const handleOtdrFileSelect = (e) => {
+    const files = Array.from(e.target.files || [])
+    if (!files.length) return
+
+    const remainingSlots = 20 - otdrAttachments.length
+    if (remainingSlots <= 0) {
+      warning('Maximum 20 OTDR PDF attachments allowed.')
+      return
+    }
+
+    const filesToProcess = files.slice(0, remainingSlots)
+
+    filesToProcess.forEach((file) => {
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        warning(`File "${file.name}" is not a valid PDF file.`)
+        return
+      }
+
+      if (file.size > 10 * 1024 * 1024) {
+        warning(`PDF file "${file.name}" exceeds the 10 MB limit.`)
+        return
+      }
+
+      const sizeFormatted = file.size > 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+        : `${Math.round(file.size / 1024)} KB`
+
+      const reader = new FileReader()
+      reader.onload = () => {
+        const newAttachment = {
+          id: `otdr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          name: file.name,
+          size: file.size,
+          sizeFormatted,
+          dataUrl: reader.result,
+          uploadedAt: new Date().toISOString()
+        }
+        setOtdrAttachments((prev) => [...prev, newAttachment])
+      }
+      reader.readAsDataURL(file)
+    })
+
+    e.target.value = ''
+  }
+
+  const handleOpenOtdrPdf = (att) => {
+    if (att.dataUrl) {
+      const win = window.open('')
+      if (win) {
+        win.document.write(`<iframe src="${att.dataUrl}" frameborder="0" style="border:0; top:0; left:0; bottom:0; right:0; width:100%; height:100%;" allowfullscreen></iframe>`)
+      }
+    } else {
+      warning(`PDF preview not available in local cache for ${att.name || 'this file'}.`)
     }
   }
 
@@ -667,9 +734,20 @@ export default function AddTicketDialog({
     setOtdrAttachments((prev) => prev.filter((_, i) => i !== idx))
   }
 
-
   return (
-    <div className="modal-backdrop" onClick={onClose} style={{ zIndex: 9999 }}>
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = (e.target === e.currentTarget)
+      }}
+      onMouseUp={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+          onClose?.()
+        }
+        backdropMouseDownRef.current = false
+      }}
+      style={{ zIndex: 1200 }}
+    >
       <div
         className="modal fosis-responsive-dialog"
         onClick={(e) => e.stopPropagation()}
@@ -727,8 +805,8 @@ export default function AddTicketDialog({
                   alignItems: 'center',
                   padding: 16,
                   borderRadius: 16,
-                  background: '#FEE2E2',
-                  border: '1px solid rgba(153, 27, 27, 0.25)',
+                  background: '#E0F2FE',
+                  border: '1px solid rgba(2, 132, 199, 0.25)',
                   cursor: 'pointer',
                   transition: 'all 0.15s ease'
                 }}
@@ -738,7 +816,7 @@ export default function AddTicketDialog({
                     width: 48,
                     height: 48,
                     borderRadius: 12,
-                    background: '#991B1B',
+                    background: '#0284C7',
                     display: 'grid',
                     placeItems: 'center',
                     color: '#ffffff',
@@ -749,12 +827,12 @@ export default function AddTicketDialog({
                   <AlertTriangle size={24} />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 16, fontWeight: 800, color: '#991B1B' }}>Troubleshoot</div>
-                  <div style={{ fontSize: 11.5, color: 'rgba(153, 27, 27, 0.85)', marginTop: 2 }}>
+                  <div style={{ fontSize: 16, fontWeight: 800, color: '#0369A1' }}>Troubleshoot</div>
+                  <div style={{ fontSize: 11.5, color: 'rgba(3, 105, 161, 0.85)', marginTop: 2 }}>
                     Record network outages, root causes, SLA timers, service impacts, and resolutions.
                   </div>
                 </div>
-                <ChevronRight size={20} color="#991B1B" />
+                <ChevronRight size={20} color="#0369A1" />
               </div>
 
               {/* Maintenance Option */}
@@ -890,32 +968,32 @@ export default function AddTicketDialog({
                 <div
                   style={{
                     padding: '16px 24px',
-                    borderBottom: isRejectedEdit ? '1px solid #FCA5A5' : '1px solid #E2E8F0',
+                    borderBottom: isRejectedEdit ? '1px solid #BAE6FD' : '1px solid #E2E8F0',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    background: isRejectedEdit ? '#FEF2F2' : '#ffffff',
+                    background: isRejectedEdit ? '#EFF6FF' : '#ffffff',
                     flexShrink: 0
                   }}
                 >
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: isRejectedEdit ? '#991B1B' : '#0F172A', letterSpacing: '-0.2px' }}>
+                      <h2 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: isRejectedEdit ? '#0369A1' : '#0F172A', letterSpacing: '-0.2px' }}>
                         {headerTitle}
                       </h2>
                       <span
                         style={{
                           background: isRejectedEdit
-                            ? '#FEE2E2'
+                            ? '#E0F2FE'
                             : selectedType === 'TROUBLESHOOT'
-                              ? '#FEE2E2'
+                              ? '#E0F2FE'
                               : selectedType === 'MAINTENANCE'
                                 ? '#E0F2FE'
                                 : '#FEF3C7',
                           color: isRejectedEdit
-                            ? '#DC2626'
+                            ? '#0284C7'
                             : selectedType === 'TROUBLESHOOT'
-                              ? '#991B1B'
+                              ? '#0369A1'
                               : selectedType === 'MAINTENANCE'
                                 ? '#075985'
                                 : '#92400E',
@@ -929,7 +1007,7 @@ export default function AddTicketDialog({
                         {isRejectedEdit ? 'REVISION REQUIRED (IC REJECTED)' : (selectedType === 'ADMINISTRASI' ? 'ADMINISTRATION' : selectedType)}
                       </span>
                     </div>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: isRejectedEdit ? '#B91C1C' : '#4F46E5', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: isRejectedEdit ? '#0369A1' : '#4F46E5', marginTop: 2 }}>
                       {headerSubtitle}
                     </div>
                   </div>
@@ -963,8 +1041,8 @@ export default function AddTicketDialog({
               {isEdit && ((ticketData?.workflowStatus || '').toLowerCase().includes('ditolak') || (ticketData?.workflowStatus || '').toLowerCase().includes('reject') || (ticketData?.workflowStatus || '').toLowerCase().includes('revisi') || (ticketData?.workflowStatus || '').toLowerCase().includes('revision')) && (
                 <div
                   style={{
-                    background: '#FEF2F2',
-                    border: '1.5px solid #EF4444',
+                    background: '#EFF6FF',
+                    border: '1.5px solid #0284C7',
                     borderRadius: 12,
                     padding: '12px 16px',
                     display: 'flex',
@@ -972,23 +1050,23 @@ export default function AddTicketDialog({
                     gap: 4
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 800, color: '#991B1B' }}>
-                    <AlertCircle size={16} color="#DC2626" />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 800, color: '#0369A1' }}>
+                    <AlertCircle size={16} color="#0284C7" />
                     <span>Rejection Notice from IC Team:</span>
                   </div>
-                  <div style={{ fontSize: 12, color: '#B91C1C', lineHeight: 1.45, fontWeight: 500 }}>
-                    {ticketData.revisionReason || ticketData.notes || 'Report rejected by IC Team. Please verify all technical parameters and job photo documentation.'}
+                  <div style={{ fontSize: 12, color: '#0369A1', lineHeight: 1.45, fontWeight: 500 }}>
+                    {ticketData.revisionReason || ticketData.rejectionReason || ticketData.notes || 'Report rejected by IC Team. Please verify all technical parameters and job photo documentation.'}
                   </div>
-                  {ticketData.revisionRequestedBy && (
-                    <div style={{ fontSize: 10.5, color: '#991B1B', marginTop: 2 }}>
-                      Rejected by: <strong>{ticketData.revisionRequestedBy}</strong>
+                  {(ticketData.revisionRequestedBy || ticketData.verifiedBy) && (
+                    <div style={{ fontSize: 10.5, color: '#0369A1', marginTop: 2 }}>
+                      Rejected by: <strong>{ticketData.revisionRequestedBy || ticketData.verifiedBy}</strong>
                     </div>
                   )}
                 </div>
               )}
               {/* Title / Description */}
               <div className="fosis-field-box">
-                <label className="fosis-field-label">Work Title / Brief Job Description <span style={{ color: '#EF4444', fontWeight: 900 }}>*</span></label>
+                <label className="fosis-field-label">Work Title / Brief Job Description <span style={{ color: '#0284C7', fontWeight: 900 }}>*</span></label>
                 <input
                   className="fosis-field-input"
                   required
@@ -999,8 +1077,26 @@ export default function AddTicketDialog({
                 />
               </div>
 
-              {/* Month & Year Selection */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+              {/* Date, Month & Year Selection */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+                <div className="fosis-field-box">
+                  <label className="fosis-field-label">Date</label>
+                  <div className="fosis-select-wrapper">
+                    <select
+                      className="fosis-field-input select-clean"
+                      value={tanggal}
+                      onChange={(e) => setTanggal(parseInt(e.target.value, 10))}
+                    >
+                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={15} className="fosis-select-arrow" />
+                  </div>
+                </div>
+
                 <div className="fosis-field-box">
                   <label className="fosis-field-label">Month</label>
                   <div className="fosis-select-wrapper">
@@ -1058,13 +1154,13 @@ export default function AddTicketDialog({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 800, color: '#334155' }}>
-                      <Wrench size={16} color="#4F46E5" />
-                      <span>FO Field Infrastructure Element <span style={{ color: '#EF4444', fontWeight: 900 }}>*</span></span>
+                      <Wrench size={16} color="#1E3A8A" />
+                      <span>FO Field Infrastructure Element <span style={{ color: '#D97706', fontWeight: 900 }}>*</span></span>
                     </div>
                     <span
                       style={{
                         background: '#EEF2FF',
-                        color: '#4338CA',
+                        color: '#1E3A8A',
                         fontSize: 10,
                         fontWeight: 900,
                         padding: '3px 9px',
@@ -1088,26 +1184,26 @@ export default function AddTicketDialog({
                   >
                     {FOSIS_CONSTANTS.INFRA_CATEGORIES.map((cat) => {
                       const isSelected = infraCategory.toLowerCase() === cat.toLowerCase()
-                      const emoji =
+                      const badgeCode =
                         cat.toLowerCase() === 'closure'
-                          ? '🔌'
+                          ? 'CLS'
                           : cat.toLowerCase() === 'kabel' || cat.toLowerCase() === 'cable'
-                            ? '🧵'
+                            ? 'CBL'
                             : cat.toLowerCase() === 'tiang' || cat.toLowerCase() === 'pole'
-                              ? '🗼'
+                              ? 'POL'
                               : cat.toLowerCase() === 'handhole'
-                                ? '🕳️'
-                                : '🏢'
+                                ? 'HHL'
+                                : 'MHL'
                       return (
                         <button
                           key={cat}
                           type="button"
                           onClick={() => handleInfraCategorySelect(cat)}
                           style={{
-                            border: isSelected ? '1.5px solid #3B82F6' : '1px solid #CBD5E1',
+                            border: isSelected ? '1.5px solid #1E3A8A' : '1px solid #CBD5E1',
                             background: isSelected ? '#EFF6FF' : '#ffffff',
-                            color: isSelected ? '#1D4ED8' : '#334155',
-                            borderRadius: 10,
+                            color: isSelected ? '#1E3A8A' : '#334155',
+                            borderRadius: 8,
                             padding: '8px 12px',
                             fontSize: 11.5,
                             fontWeight: isSelected ? 800 : 600,
@@ -1119,7 +1215,7 @@ export default function AddTicketDialog({
                             transition: 'all 0.15s ease'
                           }}
                         >
-                          <span>{emoji}</span>
+                          <span style={{ fontSize: 9.5, fontWeight: 800, background: isSelected ? '#1E3A8A' : '#F1F5F9', color: isSelected ? '#FFFFFF' : '#475569', padding: '2px 5px', borderRadius: 4 }}>{badgeCode}</span>
                           <span>{cat}</span>
                         </button>
                       )
@@ -1140,7 +1236,6 @@ export default function AddTicketDialog({
                             type="button"
                             onClick={() => {
                               setInfraActivity(act)
-                              setTitle(`${act} (${infraCategory})`)
                             }}
                             style={{
                               background: isActSelected ? '#E0E7FF' : '#ffffff',
@@ -1665,7 +1760,7 @@ export default function AddTicketDialog({
                     'Associated Site / Location (Optional)'
                   ) : (
                     <>
-                      Site / Field POP Location <span style={{ color: '#EF4444', fontWeight: 900 }}>*</span>
+                      Site / Field POP Location <span style={{ color: '#0284C7', fontWeight: 900 }}>*</span>
                     </>
                   )}
                 </label>
@@ -1697,13 +1792,13 @@ export default function AddTicketDialog({
                   type="checkbox"
                   checked={isUrgent}
                   onChange={(e) => setIsUrgent(e.target.checked)}
-                  style={{ width: 17, height: 17, cursor: 'pointer', accentColor: '#DC2626' }}
+                  style={{ width: 17, height: 17, cursor: 'pointer', accentColor: '#0284C7' }}
                 />
                 <span
                   style={{
                     fontSize: 12,
                     fontWeight: isUrgent ? 800 : 600,
-                    color: isUrgent ? '#DC2626' : '#334155'
+                    color: isUrgent ? '#0284C7' : '#334155'
                   }}
                 >
                   {selectedType === 'ADMINISTRASI'
@@ -1837,64 +1932,96 @@ export default function AddTicketDialog({
                     </div>
                     <span
                       style={{
-                        background: otdrAttachments.length >= 50 ? '#FEE2E2' : '#DCFCE7',
-                        color: otdrAttachments.length >= 50 ? '#DC2626' : '#166534',
+                        background: otdrAttachments.length >= 20 ? '#FEF3C7' : '#DCFCE7',
+                        color: otdrAttachments.length >= 20 ? '#B45309' : '#166534',
                         fontSize: 10,
                         fontWeight: 800,
                         padding: '3px 8px',
                         borderRadius: 6
                       }}
                     >
-                      {otdrAttachments.length} / 50 PDF
+                      {otdrAttachments.length} / 20 PDF
                     </span>
                   </div>
 
                   <div style={{ fontSize: 10.5, color: '#166534' }}>
-                    Maximum 50 PDF attachments of optical fiber OTDR trace reports.
+                    Select original OTDR trace measurement PDF file(s) (max 20 files, 10 MB/file).
                   </div>
+
+                  <input
+                    ref={otdrInputRef}
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    multiple
+                    style={{ display: 'none' }}
+                    onChange={handleOtdrFileSelect}
+                  />
 
                   {/* Attached Files List */}
                   {otdrAttachments.length > 0 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {otdrAttachments.slice(0, 5).map((fileName, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            padding: '6px 10px',
-                            background: '#ffffff',
-                            borderRadius: 6,
-                            border: '1px solid #86EFAC'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#14532D' }}>
-                            <Paperclip size={14} color="#16A34A" />
-                            <span>{fileName}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveOtdr(idx)}
+                      {otdrAttachments.map((att, idx) => {
+                        const fileName = typeof att === 'string' ? att : (att?.name || `OTDR_Trace_${idx + 1}.pdf`)
+                        const fileSize = typeof att === 'object' && att?.sizeFormatted ? ` (${att.sizeFormatted})` : ''
+                        const hasDataUrl = typeof att === 'object' && Boolean(att?.dataUrl)
+                        return (
+                          <div
+                            key={att?.id || idx}
                             style={{
-                              background: 'transparent',
-                              border: 0,
-                              color: '#DC2626',
-                              cursor: 'pointer',
-                              display: 'grid',
-                              placeItems: 'center',
-                              padding: 2
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              padding: '6px 10px',
+                              background: '#ffffff',
+                              borderRadius: 6,
+                              border: '1px solid #CBD5E1'
                             }}
                           >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      ))}
-                      {otdrAttachments.length > 5 && (
-                        <div style={{ fontSize: 10.5, fontWeight: 700, color: '#15803D' }}>
-                          ... and {otdrAttachments.length - 5} other OTDR PDF files
-                        </div>
-                      )}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#0F172A', minWidth: 0, overflow: 'hidden' }}>
+                              <Paperclip size={14} color="#1E3A8A" style={{ flexShrink: 0 }} />
+                              <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fileName}</span>
+                              <span style={{ color: '#64748B', fontSize: 10, flexShrink: 0 }}>{fileSize}</span>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                              {hasDataUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenOtdrPdf(att)}
+                                  style={{
+                                    background: '#EFF6FF',
+                                    border: '1px solid #BFDBFE',
+                                    borderRadius: 4,
+                                    color: '#1D4ED8',
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    padding: '2px 8px',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  Preview / Buka PDF
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveOtdr(idx)}
+                                style={{
+                                  background: 'transparent',
+                                  border: 0,
+                                  color: '#475569',
+                                  cursor: 'pointer',
+                                  display: 'grid',
+                                  placeItems: 'center',
+                                  padding: 2
+                                }}
+                                title="Delete PDF"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
                     </div>
                   )}
 
@@ -1902,21 +2029,21 @@ export default function AddTicketDialog({
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <button
                       type="button"
-                      onClick={handleAddOtdr}
-                      disabled={otdrAttachments.length >= 50}
+                      onClick={() => otdrInputRef.current?.click()}
+                      disabled={otdrAttachments.length >= 20}
                       style={{
-                        background: '#16A34A',
+                        background: '#1E3A8A',
                         color: '#ffffff',
                         border: 0,
-                        borderRadius: 8,
+                        borderRadius: 6,
                         padding: '8px 12px',
                         fontSize: 11,
                         fontWeight: 700,
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
-                        cursor: otdrAttachments.length >= 50 ? 'not-allowed' : 'pointer',
-                        opacity: otdrAttachments.length >= 50 ? 0.6 : 1
+                        cursor: otdrAttachments.length >= 20 ? 'not-allowed' : 'pointer',
+                        opacity: otdrAttachments.length >= 20 ? 0.6 : 1
                       }}
                     >
                       <Upload size={14} />
@@ -1929,9 +2056,9 @@ export default function AddTicketDialog({
                         onClick={() => setOtdrAttachments([])}
                         style={{
                           background: '#ffffff',
-                          color: '#DC2626',
-                          border: '1px solid #FCA5A5',
-                          borderRadius: 8,
+                          color: '#475569',
+                          border: '1px solid #CBD5E1',
+                          borderRadius: 6,
                           padding: '8px 12px',
                           fontSize: 11,
                           fontWeight: 700,
@@ -1961,12 +2088,12 @@ export default function AddTicketDialog({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#1E293B' }}>
                       <Camera size={18} color="#4B45F5" />
-                      <span>Job Photo Documentation <span style={{ color: '#EF4444', fontWeight: 900 }}>*</span></span>
+                      <span>Job Photo Documentation <span style={{ color: '#0284C7', fontWeight: 900 }}>*</span></span>
                     </div>
                     <span
                       style={{
-                        background: workPhotos.length >= 5 ? '#FEE2E2' : workPhotos.length > 0 ? '#DCFCE7' : '#F1F5F9',
-                        color: workPhotos.length >= 5 ? '#DC2626' : workPhotos.length > 0 ? '#166534' : '#475569',
+                        background: workPhotos.length >= 5 ? '#E0F2FE' : workPhotos.length > 0 ? '#DCFCE7' : '#F1F5F9',
+                        color: workPhotos.length >= 5 ? '#0284C7' : workPhotos.length > 0 ? '#166534' : '#475569',
                         fontSize: 10,
                         fontWeight: 800,
                         padding: '3px 8px',
@@ -2096,8 +2223,8 @@ export default function AddTicketDialog({
                         onClick={() => setWorkPhotos([])}
                         style={{
                           background: '#ffffff',
-                          color: '#DC2626',
-                          border: '1px solid #FCA5A5',
+                          color: '#0284C7',
+                          border: '1px solid #BAE6FD',
                           borderRadius: 8,
                           padding: '8px 12px',
                           fontSize: 11,

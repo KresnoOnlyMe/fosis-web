@@ -48,7 +48,7 @@ export function ToastProvider({ children }) {
           const bg = isSuccess
             ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)'
             : isError
-            ? '#991B1B'
+            ? '#0369A1'
             : isWarning
             ? '#854D0E'
             : '#1E293B'
@@ -61,7 +61,7 @@ export function ToastProvider({ children }) {
             ? AlertTriangle
             : Info
 
-          const iconColor = isSuccess ? '#4ADE80' : isError ? '#FCA5A5' : isWarning ? '#FDE047' : '#60A5FA'
+          const iconColor = isSuccess ? '#4ADE80' : isError ? '#BAE6FD' : isWarning ? '#FDE047' : '#60A5FA'
 
           return (
             <div

@@ -1,18 +1,13 @@
 import React, { useState } from 'react';
 import { X, Printer, CheckCircle2, Send, Lock } from 'lucide-react';
+import { canShareTicketPdfToWA } from '../../utils/permissions';
 
 export default function PrintablePermit({ permit, onClose, currentUser }) {
   const [isSendingWA, setIsSendingWA] = useState(false);
 
   if (!permit) return null;
 
-  const canShareWA =
-    !currentUser ||
-    currentUser.role === 'admin' ||
-    currentUser.role === 'ic' ||
-    permit.createdBy === currentUser.id ||
-    permit.creatorName === currentUser.name ||
-    permit.personnel === currentUser.name;
+  const canShareWA = canShareTicketPdfToWA(currentUser, permit);
 
   const renderCheckbox = (isChecked, label) => (
     <span style={{ display: 'inline-flex', alignItems: 'center', marginRight: '16px', fontSize: '11px' }}>
@@ -122,7 +117,7 @@ export default function PrintablePermit({ permit, onClose, currentUser }) {
 
   const data = {
     pfNo: permit.pfNo || permit.id || '-',
-    typeOfOrder: permit.typeOfOrder || 'New',
+    typeOfOrder: permit.typeOfOrder || 'Troubleshoot',
     otherOrderText: permit.otherOrderText || '',
     companyName: permit.companyName || permit.vendor || '-',
     customerCode: permit.customerCode || '-',
@@ -222,10 +217,10 @@ export default function PrintablePermit({ permit, onClose, currentUser }) {
         <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', marginBottom: '12px' }}>
           <div>
             <div style={{ fontSize: '26px', fontWeight: 900, letterSpacing: '-0.5px', color: '#1e3a8a', lineHeight: 1 }}>
-              FOSIS<span style={{ color: '#dc2626' }}>•</span>
+              FOSIS<span style={{ color: '#0284c7' }}>•</span>
             </div>
             <div style={{ fontSize: '7.5px', fontWeight: 800, letterSpacing: '0.8px', color: '#1e293b', marginTop: '3px' }}>
-              NAP INFO LINTAS NUSA — FIELD OPERATIONS
+              PT NAP INFO LINTAS NUSA — FIELD OPERATIONS
             </div>
           </div>
         </div>
@@ -260,11 +255,8 @@ export default function PrintablePermit({ permit, onClose, currentUser }) {
               Type of Order
             </div>
             <div style={{ flex: 1, padding: '4px 8px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              {renderCheckbox(data.typeOfOrder === 'Trial', 'Trial')}
-              {renderCheckbox(data.typeOfOrder === 'New', 'New')}
-              {renderCheckbox(data.typeOfOrder === 'Upgrade/Downgrade', 'Upgrade/Downgrade')}
-              {renderCheckbox(data.typeOfOrder === 'Relocation', 'Relocation')}
-              {renderCheckbox(data.typeOfOrder === 'Terminate', 'Terminate')}
+              {renderCheckbox(data.typeOfOrder === 'Troubleshoot', 'Troubleshoot')}
+              {renderCheckbox(data.typeOfOrder === 'Maintenance', 'Maintenance')}
               <div style={{ display: 'inline-flex', alignItems: 'center' }}>
                 {renderCheckbox(data.typeOfOrder === 'Others', 'Others')}
                 {data.otherOrderText && <span style={{ marginLeft: '4px', textDecoration: 'underline' }}>{data.otherOrderText}</span>}
@@ -509,29 +501,3 @@ const tdStyle = {
   padding: '5px 6px',
   textAlign: 'center'
 };
-
-export function isRecordCreator(user, item) {
-  if (!user || !item) return false;
-  return (
-    item.createdBy === user.id ||
-    item.creatorName === user.name ||
-    item.pic === user.name ||
-    item.engineer === user.name ||
-    item.personnel === user.name
-  );
-}
-
-export function canShareTicketPdfToWA(user, item) {
-  if (!user || !item) return false;
-  if (user.role === 'admin' || user.role === 'ic') return true;
-  if (user.role === 'engineer') return isRecordCreator(user, item);
-  return false;
-}
-
-export function canEditRecord(user, item) {
-  if (!user || !item) return false;
-  if (item.isLocked && user.role !== 'admin') return false;
-  if (user.role === 'admin' || user.role === 'ic') return true;
-  if (user.role === 'engineer') return isRecordCreator(user, item);
-  return false;
-}

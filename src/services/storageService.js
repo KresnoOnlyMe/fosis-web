@@ -12,12 +12,34 @@ export const STORAGE_KEYS = {
   APP_SETTINGS: `${STORAGE_PREFIX}settings`
 }
 
+// In-memory cache for large base64 work photos and OTDR PDF attachments
+export const inMemoryTicketPhotoCache = new Map()
+
 export const storageService = {
   get(key, defaultValue = null) {
     try {
       const item = localStorage.getItem(key)
       if (item === null || item === undefined) return defaultValue
-      return JSON.parse(item)
+      const parsed = JSON.parse(item)
+
+      // Rehydrate tickets with in-memory photo and PDF attachments if available
+      if (key === STORAGE_KEYS.TICKETS && Array.isArray(parsed)) {
+        return parsed.map((t) => {
+          const idKey = String(t.id || t.ticketNo || '')
+          const cached = inMemoryTicketPhotoCache.get(idKey)
+          if (cached) {
+            return {
+              ...t,
+              workPhotos: (Array.isArray(t.workPhotos) && t.workPhotos.length > 0) ? t.workPhotos : cached.workPhotos,
+              otdrAttachments: (Array.isArray(t.otdrAttachments) && t.otdrAttachments.length > 0) ? t.otdrAttachments : cached.otdrAttachments,
+              otdrPdfAttachments: (Array.isArray(t.otdrAttachments) && t.otdrAttachments.length > 0) ? t.otdrAttachments : cached.otdrAttachments
+            }
+          }
+          return t
+        })
+      }
+
+      return parsed
     } catch (e) {
       console.warn(`[storageService] Error reading key "${key}":`, e)
       return defaultValue
@@ -26,10 +48,67 @@ export const storageService = {
 
   set(key, value) {
     try {
+      // If saving tickets, also store heavy media in memory cache
+      if (key === STORAGE_KEYS.TICKETS && Array.isArray(value)) {
+        value.forEach((t) => {
+          const idKey = String(t.id || t.ticketNo || '')
+          if (idKey) {
+            inMemoryTicketPhotoCache.set(idKey, {
+              workPhotos: t.workPhotos || [],
+              otdrAttachments: t.otdrAttachments || []
+            })
+          }
+        })
+      }
+
       localStorage.setItem(key, JSON.stringify(value))
       return true
     } catch (e) {
-      console.warn(`[storageService] Error writing key "${key}":`, e)
+      console.warn(`[storageService] Quota/Storage Error writing key "${key}":`, e)
+
+      // Fallback: If quota exceeded on tickets, strip heavy base64 dataUrl for localStorage
+      if (key === STORAGE_KEYS.TICKETS && Array.isArray(value)) {
+        try {
+          const slimmed = value.map((t) => {
+            const slimPhotos = Array.isArray(t.workPhotos)
+              ? t.workPhotos.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  size: p.size,
+                  sizeFormatted: p.sizeFormatted,
+                  timestamp: p.timestamp,
+                  // Keep small dataUrl or thumbnail placeholder
+                  dataUrl: (p.dataUrl && p.dataUrl.length > 200000) ? '' : p.dataUrl
+                }))
+              : []
+
+            const slimOtdr = Array.isArray(t.otdrAttachments)
+              ? t.otdrAttachments.map((o) => ({
+                  id: o.id,
+                  name: o.name,
+                  size: o.size,
+                  sizeFormatted: o.sizeFormatted,
+                  uploadedAt: o.uploadedAt,
+                  dataUrl: (o.dataUrl && o.dataUrl.length > 200000) ? '' : o.dataUrl
+                }))
+              : []
+
+            return {
+              ...t,
+              workPhotos: slimPhotos,
+              otdrAttachments: slimOtdr,
+              otdrPdfAttachments: slimOtdr
+            }
+          })
+
+          localStorage.setItem(key, JSON.stringify(slimmed))
+          return true
+        } catch (innerErr) {
+          console.error('[storageService] Slimmed ticket storage also failed:', innerErr)
+          return false
+        }
+      }
+
       return false
     }
   },

@@ -1,15 +1,13 @@
 import React from "react";
 
 import {
-LineChart,
-Line,
-XAxis,
-YAxis,
-Tooltip,
-ResponsiveContainer
-}
-from "recharts";
-
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer
+} from 'recharts';
 
 const data=[
 
@@ -30,41 +28,30 @@ value:92
 
 ];
 
-
-
 export default function KPIChart(){
-
 
 return (
 
 <div className="dashboard-chart-card">
 
-
 <h3>
 Trend Performa Engineer
 </h3>
-
-
 
 <ResponsiveContainer
 width="100%"
 height={260}
 >
 
-
 <LineChart data={data}>
-
 
 <XAxis
 dataKey="month"
 />
 
-
 <YAxis/>
 
-
 <Tooltip/>
-
 
 <Line
 
@@ -72,16 +59,11 @@ dataKey="value"
 
 />
 
-
 </LineChart>
-
-
 
 </ResponsiveContainer>
 
-
 </div>
-
 
 )
 

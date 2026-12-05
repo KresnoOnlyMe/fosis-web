@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, RotateCcw, Home } from 'lucide-react'
+import { AlertTriangle, RotateCcw } from 'lucide-react'
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -41,8 +41,8 @@ export default class ErrorBoundary extends React.Component {
             margin: '40px auto',
             background: '#FFFFFF',
             borderRadius: '16px',
-            border: '1px solid #FCA5A5',
-            boxShadow: '0 10px 25px rgba(239, 68, 68, 0.1)',
+            border: '1px solid #BAE6FD',
+            boxShadow: '0 10px 25px rgba(2, 132, 199, 0.1)',
             textAlign: 'center',
             display: 'flex',
             flexDirection: 'column',
@@ -55,8 +55,8 @@ export default class ErrorBoundary extends React.Component {
               width: '52px',
               height: '52px',
               borderRadius: '50%',
-              background: '#FEE2E2',
-              color: '#DC2626',
+              background: '#E0F2FE',
+              color: '#0284C7',
               display: 'grid',
               placeItems: 'center'
             }}
@@ -70,7 +70,7 @@ export default class ErrorBoundary extends React.Component {
 
           <p style={{ fontSize: '12.5px', color: '#64748B', margin: 0, lineHeight: 1.5 }}>
             {this.props.message ||
-              'Terjadi kesalahan saat memuat tampilan data ini. Data sistem Anda tetap aman dan tidak hilang.'}
+              'An unexpected error occurred while rendering this view. Your system data remains safe and intact.'}
           </p>
 
           {this.state.error && (
@@ -82,7 +82,7 @@ export default class ErrorBoundary extends React.Component {
                 borderRadius: '8px',
                 padding: '10px 12px',
                 fontSize: '11px',
-                color: '#B91C1C',
+                color: '#0369A1',
                 fontFamily: 'monospace',
                 textAlign: 'left',
                 overflowX: 'auto'

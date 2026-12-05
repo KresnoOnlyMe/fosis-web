@@ -1,5 +1,5 @@
 import React from "react";
-import { Grid2X2, BarChart3 } from "lucide-react";
+import { Grid2X2, BarChart3 } from 'lucide-react';
 
 export default function DashboardSwitcher({
   mode,

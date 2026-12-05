@@ -24,7 +24,7 @@ export default function TicketList({ items, onSelect, onEdit }) {
 
         if (typeStr === 'TROUBLESHOOT') {
           badgeLabel = item.slaStatus || 'IN SLA'
-          badgeTone = badgeLabel === 'OVER SLA' ? 'red' : badgeLabel === 'ON HOLD' ? 'yellow' : 'green'
+          badgeTone = (badgeLabel === 'OVER SLA' || badgeLabel === 'CANCEL') ? 'red' : badgeLabel === 'ON HOLD' ? 'yellow' : badgeLabel === 'ON PROGRESS' ? 'blue' : 'green'
         } else if (typeStr === 'MAINTENANCE') {
           let rawMnt = item.maintenanceStatus || 'ON PROGRESS'
           if (rawMnt === 'ON PROGRES') rawMnt = 'ON PROGRESS'
@@ -32,7 +32,7 @@ export default function TicketList({ items, onSelect, onEdit }) {
           badgeTone = badgeLabel === 'DONE' ? 'green' : badgeLabel === 'ON HOLD' ? 'yellow' : badgeLabel === 'CANCEL' ? 'red' : 'blue'
         } else if (typeStr === 'ADMINISTRASI') {
           badgeLabel = item.adminStatus || item.workflowStatus || 'CONTINUE'
-          badgeTone = item.locked ? 'green' : 'blue'
+          badgeTone = badgeLabel === 'DONE' ? 'green' : badgeLabel === 'ON HOLD' ? 'yellow' : badgeLabel === 'CANCEL' ? 'red' : 'blue'
         } else {
           badgeLabel = item.workflowStatus || '-'
           badgeTone = item.locked ? 'green' : 'blue'
@@ -45,8 +45,8 @@ export default function TicketList({ items, onSelect, onEdit }) {
         let cardBorderColor = '#E2E8F0'
         let cardBg = '#FFFFFF'
         if (isRejected) {
-          cardBorderColor = '#EF4444' // border-red-500
-          cardBg = '#FEF2F2' // bg-red-50
+          cardBorderColor = '#FDE68A'
+          cardBg = '#FEF3C7'
         } else if (isCompleted) {
           cardBorderColor = '#86EFAC'
           cardBg = '#F0FDF4'
@@ -56,8 +56,8 @@ export default function TicketList({ items, onSelect, onEdit }) {
         let workflowBadgeTone = 'blue'
         let workflowBadgeStyle = { background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE' }
         if (isRejected) {
-          workflowBadgeTone = 'red'
-          workflowBadgeStyle = { background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA' }
+          workflowBadgeTone = 'amber'
+          workflowBadgeStyle = { background: '#FEF3C7', color: '#B45309', border: '1px solid #FDE68A' }
         } else if (isCompleted) {
           workflowBadgeTone = 'green'
           workflowBadgeStyle = { background: '#F0FDF4', color: '#15803D', border: '1px solid #BBF7D0' }
@@ -105,7 +105,7 @@ export default function TicketList({ items, onSelect, onEdit }) {
                   </span>
                 )}
               </div>
-              <Badge tone={isRejected ? 'red' : badgeTone}>{badgeLabel}</Badge>
+              <Badge tone={isRejected ? 'amber' : badgeTone}>{badgeLabel}</Badge>
             </div>
             <div className="ticket-title">{item.title}</div>
             <div className="ticket-meta">
@@ -116,7 +116,7 @@ export default function TicketList({ items, onSelect, onEdit }) {
             </div>
 
             {/* Rejection alert banner from IC team if status is rejected */}
-            {isRejected && (item.revisionReason || item.notes) && (
+            {isRejected && (item.revisionReason || item.rejectionReason || item.notes) && (
               <div
                 style={{
                   marginTop: 8,
@@ -124,16 +124,16 @@ export default function TicketList({ items, onSelect, onEdit }) {
                   padding: '8px 10px',
                   borderRadius: 8,
                   background: '#FFFFFF',
-                  border: '1px solid #FCA5A5',
-                  color: '#991B1B',
+                  border: '1px solid #FDE68A',
+                  color: '#B45309',
                   fontSize: 11,
                   lineHeight: 1.4
                 }}
               >
                 <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span>⚠️ IC Rejection Note:</span>
+                  <span>IC Rejection Note:</span>
                 </div>
-                <div style={{ marginTop: 2 }}>{item.revisionReason || item.notes}</div>
+                <div style={{ marginTop: 2 }}>{item.revisionReason || item.rejectionReason || item.notes}</div>
               </div>
             )}
 

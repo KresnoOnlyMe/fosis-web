@@ -1,21 +1,20 @@
 import React, { useMemo } from 'react'
-import {
-  ClipboardCheck,
-  Timer,
-  Wrench,
-  TrendingUp,
-  CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Check,
-  FileSpreadsheet
-} from 'lucide-react'
+import { useFosis } from '../../context/FosisContext'
+import { canViewModule } from '../../utils/permissions'
 
 export default function ExecutiveOverview({ tickets = [] }) {
-  const totalTickets = tickets.length
+  const { activeUser } = useFosis()
+  const hasAdminAccess = canViewModule(activeUser, 'administrasi')
+
+  const visibleTickets = useMemo(
+    () => (hasAdminAccess ? tickets : tickets.filter((it) => it.type !== 'ADMINISTRASI')),
+    [tickets, hasAdminAccess]
+  )
+  const totalTickets = visibleTickets.length
+
   const troubleshootItems = useMemo(
-    () => tickets.filter((it) => it.type === 'TROUBLESHOOT'),
-    [tickets]
+    () => visibleTickets.filter((it) => it.type === 'TROUBLESHOOT'),
+    [visibleTickets]
   )
   const inSlaCount = troubleshootItems.filter((it) => it.slaStatus === 'IN SLA').length
   const overSlaCount = troubleshootItems.filter((it) => it.slaStatus === 'OVER SLA').length
@@ -29,8 +28,8 @@ export default function ExecutiveOverview({ tickets = [] }) {
     : 0.0
 
   const maintenanceItems = useMemo(
-    () => tickets.filter((it) => it.type === 'MAINTENANCE'),
-    [tickets]
+    () => visibleTickets.filter((it) => it.type === 'MAINTENANCE'),
+    [visibleTickets]
   )
   const completedMaintenance = maintenanceItems.filter((it) => it.maintenanceStatus === 'DONE').length
   const mntRatePercent = maintenanceItems.length > 0
@@ -38,40 +37,38 @@ export default function ExecutiveOverview({ tickets = [] }) {
     : 0.0
 
   const adminItems = useMemo(
-    () => tickets.filter((it) => it.type === 'ADMINISTRASI'),
-    [tickets]
+    () => (hasAdminAccess ? visibleTickets.filter((it) => it.type === 'ADMINISTRASI') : []),
+    [visibleTickets, hasAdminAccess]
   )
 
   // Workload categories distribution
   const distribution = useMemo(() => {
-    if (totalTickets === 0) {
-      return [
-        { label: 'Troubleshoot', count: 0, percent: 0, color: '#4B45F5' },
-        { label: 'Maintenance', count: 0, percent: 0, color: '#2E90FA' },
-        { label: 'Administrasi', count: 0, percent: 0, color: '#12B76A' }
-      ]
-    }
-    return [
+    const items = [
       {
         label: 'Troubleshoot',
         count: troubleshootItems.length,
-        percent: Math.round((troubleshootItems.length * 100) / totalTickets),
+        percent: totalTickets > 0 ? Math.round((troubleshootItems.length * 100) / totalTickets) : 0,
         color: '#4B45F5'
       },
       {
         label: 'Maintenance',
         count: maintenanceItems.length,
-        percent: Math.round((maintenanceItems.length * 100) / totalTickets),
+        percent: totalTickets > 0 ? Math.round((maintenanceItems.length * 100) / totalTickets) : 0,
         color: '#2E90FA'
-      },
-      {
-        label: 'Administrasi',
-        count: adminItems.length,
-        percent: Math.round((adminItems.length * 100) / totalTickets),
-        color: '#12B76A'
       }
     ]
-  }, [totalTickets, troubleshootItems.length, maintenanceItems.length, adminItems.length])
+
+    if (hasAdminAccess) {
+      items.push({
+        label: 'Administrasi',
+        count: adminItems.length,
+        percent: totalTickets > 0 ? Math.round((adminItems.length * 100) / totalTickets) : 0,
+        color: '#12B76A'
+      })
+    }
+
+    return items
+  }, [totalTickets, troubleshootItems.length, maintenanceItems.length, adminItems.length, hasAdminAccess])
 
   // Root cause breakdown
   const rootCauseGroups = useMemo(() => {
@@ -141,52 +138,36 @@ export default function ExecutiveOverview({ tickets = [] }) {
             No operational ticket records found.
           </div>
         ) : (
-          <div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 12,
-                alignItems: 'flex-end',
-                height: 56,
-                marginTop: 8
-              }}
-            >
-              {distribution.map(({ label, count, percent, color }) => {
-                const fraction = Math.max(0.2, Math.min(1, percent / 100))
-                return (
-                  <div key={label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end' }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#344054', marginBottom: 4 }}>
-                      {percent}% ({count})
-                    </div>
-                    <div
-                      style={{
-                        width: '100%',
-                        height: `${Math.round(36 * fraction)}px`,
-                        borderRadius: '4px 4px 0 0',
-                        background: color
-                      }}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 12,
-                marginTop: 6,
-                textAlign: 'center'
-              }}
-            >
-              {distribution.map(({ label }) => (
-                <div key={label} style={{ fontSize: 11, fontWeight: 700, color: '#475467' }}>
-                  {label}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+            {distribution.map(({ label, count, percent, color }) => (
+              <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                  <span style={{ fontWeight: 700, color: '#344054' }}>{label}</span>
+                  <span style={{ fontWeight: 800, color: color }}>
+                    {percent}% <span style={{ fontWeight: 600, color: '#64748B' }}>({count})</span>
+                  </span>
                 </div>
-              ))}
-            </div>
+                <div
+                  style={{
+                    width: '100%',
+                    height: 8,
+                    background: '#F1F5F9',
+                    borderRadius: 999,
+                    overflow: 'hidden'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.max(2, Math.min(100, percent))}%`,
+                      height: '100%',
+                      background: color,
+                      borderRadius: 999,
+                      transition: 'width 0.4s ease'
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -213,8 +194,8 @@ export default function ExecutiveOverview({ tickets = [] }) {
           <span
             style={{
               borderRadius: 6,
-              background: slaRatePercent >= 80 ? '#ECFDF3' : '#FEF3F2',
-              color: slaRatePercent >= 80 ? '#12B76A' : '#F04438',
+              background: slaRatePercent >= 80 ? '#ECFDF3' : '#EFF6FF',
+              color: slaRatePercent >= 80 ? '#12B76A' : '#0284C7',
               fontSize: 11,
               fontWeight: 800,
               padding: '3px 8px'
@@ -226,6 +207,7 @@ export default function ExecutiveOverview({ tickets = [] }) {
 
         {/* Donut Chart and Breakdown Row */}
         <div
+          className="exec-sla-layout"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(120px, 140px) 1fr',
@@ -249,7 +231,7 @@ export default function ExecutiveOverview({ tickets = [] }) {
                   cy="50"
                   r={radius}
                   fill="none"
-                  stroke="#4B45F5"
+                  stroke="#10B981"
                   strokeWidth="12"
                   strokeDasharray={`${inStrokeDash} ${circumference}`}
                   strokeDashoffset={0}
@@ -262,7 +244,7 @@ export default function ExecutiveOverview({ tickets = [] }) {
                   cy="50"
                   r={radius}
                   fill="none"
-                  stroke="#F04438"
+                  stroke="#F59E0B"
                   strokeWidth="12"
                   strokeDasharray={`${overStrokeDash} ${circumference}`}
                   strokeDashoffset={-inStrokeDash}
@@ -286,7 +268,7 @@ export default function ExecutiveOverview({ tickets = [] }) {
                 style={{
                   fontSize: 15,
                   fontWeight: 800,
-                  color: slaRatePercent >= 80 || troubleshootItems.length === 0 ? '#4B45F5' : '#F04438'
+                  color: slaRatePercent >= 80 || troubleshootItems.length === 0 ? '#10B981' : '#F59E0B'
                 }}
               >
                 {slaRatePercent.toFixed(1)}%
@@ -302,19 +284,19 @@ export default function ExecutiveOverview({ tickets = [] }) {
               label="In SLA"
               percentage={`${slaRatePercent.toFixed(1)}%`}
               countText={`${inSlaCount} Tickets`}
-              color="#4B45F5"
+              color="#10B981"
             />
             <DiagramPercentageItem
               label="Over SLA"
               percentage={`${overSlaRatePercent.toFixed(1)}%`}
               countText={`${overSlaCount} Tickets`}
-              color="#F04438"
+              color="#F59E0B"
             />
             <DiagramPercentageItem
               label="Maintenance Completed"
               percentage={`${mntRatePercent.toFixed(1)}%`}
               countText={`${completedMaintenance}/${maintenanceItems.length} Activities`}
-              color="#2E90FA"
+              color="#2563EB"
             />
           </div>
         </div>

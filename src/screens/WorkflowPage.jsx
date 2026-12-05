@@ -1,38 +1,31 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import {
   GitFork,
   CheckCircle2,
   Lock,
   Unlock,
-  Send,
   Eye,
   Pencil,
   Check,
   Search,
   Filter,
-  ShieldCheck,
-  MapPin,
-  User,
   ArrowRight,
-  Clock,
-  Sparkles,
-  AlertCircle,
-  FileText,
   XCircle,
   X
 } from 'lucide-react'
 import { useFosis } from '../context/FosisContext'
 import { useToast } from '../context/ToastContext'
-import { canEditTicket, normalizeRole, ROLES } from '../utils/permissions'
+import { canEditTicket, normalizeRole, ROLES, isSuperAdmin } from '../utils/permissions'
 
 // Normalisasi status alur kerja
 function normalizeWorkflowStatus(status = '') {
-  const s = status.toLowerCase()
-  if (s.includes('draft')) return 'DRAFT'
-  if (s.includes('ic') || s.includes('submitted')) return 'SUBMITTED_TEKNISI'
-  if (s.includes('leader') || s.includes('verified')) return 'VERIFIED_LEADER'
-  if (s.includes('kunci') || s.includes('locked')) return 'LOCKED_ADMIN'
-  if (s.includes('head') || s.includes('sah') || s.includes('approved')) return 'APPROVED_DEPT_HEAD'
+  const s = String(status || '').toLowerCase()
+  if (s.includes('draft') || s.includes('revisi') || s.includes('revision') || s.includes('ditolak') || s.includes('reject')) return 'DRAFT'
+  if (s.includes('pending ic') || s.includes('menunggu verifikasi ic') || s.includes('submitted')) return 'SUBMITTED_TEKNISI'
+  if (s.includes('leader') || s.includes('verified') || s.includes('diverifikasi') || s.includes('pending admin') || s.includes('menunggu pengesahan admin') || s.includes('menunggu admin')) return 'VERIFIED_LEADER'
+  if (s.includes('kunci') || s.includes('locked') || s.includes('approved by admin') || s.includes('disahkan admin') || s.includes('terkunci')) return 'LOCKED_ADMIN'
+  if (s.includes('head') || s.includes('approved by dept') || s.includes('disahkan dept')) return 'APPROVED_DEPT_HEAD'
+  if (s.includes('admin')) return 'VERIFIED_LEADER'
   return 'DRAFT'
 }
 
@@ -52,21 +45,34 @@ export default function WorkflowPage({
 
   const currentUser = activeUser || user
   const userRole = currentUser?.role || 'Admin'
+  const role = normalizeRole(userRole)
+  const isTeknisi = role === ROLES.TEKNISI
+  const isIC = role === ROLES.IC_TROUBLESHOOT || role === ROLES.IC_MAINTENANCE
+  const isAdminOrSuper = role === ROLES.ADMIN || role === ROLES.SUPER_ADMIN || isSuperAdmin(currentUser)
 
-  const [selectedTier, setSelectedTier] = useState(1)
+  const initialTier = useMemo(() => {
+    if (isTeknisi) return 1
+    if (isIC) return 2
+    if (isAdminOrSuper) return 3
+    if (role === ROLES.DEPT_HEAD) return 4
+    return 3
+  }, [role, isTeknisi, isIC, isAdminOrSuper])
+
+  const [selectedTier, setSelectedTier] = useState(initialTier)
   const [searchQuery, setSearchQuery] = useState('')
   const [rejectDialogItem, setRejectDialogItem] = useState(null)
   const [rejectionReason, setRejectionReason] = useState('')
   const [toastMessage, setToastMessage] = useState(null)
 
+  // Automatically switch to role-appropriate tier when activeUser / role changes
+  useEffect(() => {
+    setSelectedTier(initialTier)
+  }, [initialTier])
+
   const showToast = (msg) => {
     setToastMessage(msg)
     setTimeout(() => setToastMessage(null), 3000)
   }
-
-  const role = normalizeRole(userRole)
-  const isTeknisi = role === ROLES.TEKNISI
-  const isIC = role === ROLES.IC_TROUBLESHOOT || role === ROLES.IC_MAINTENANCE
 
   // Filter out ADMINISTRASI tickets for Teknisi and IC
   const visibleWorkflowTickets = useMemo(() => {
@@ -114,7 +120,9 @@ export default function WorkflowPage({
     () =>
       visibleWorkflowTickets.filter((it) => {
         const norm = normalizeWorkflowStatus(it.workflowStatus)
-        return norm === 'VERIFIED_LEADER' || norm === 'LOCKED_ADMIN'
+        if (norm === 'DRAFT' || norm === 'SUBMITTED_TEKNISI') return false
+        const isVerifiedByLeader = Boolean(it.verifiedBy) || norm === 'VERIFIED_LEADER'
+        return isVerifiedByLeader || norm === 'LOCKED_ADMIN'
       }),
     [visibleWorkflowTickets]
   )
@@ -276,7 +284,7 @@ export default function WorkflowPage({
           </div>
           <div>
             <div style={{ fontSize: 17, fontWeight: 900, color: '#0F172A', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>Alur Kerja &amp; Verifikasi Sistem</span>
+              <span>System Workflow &amp; Verification</span>
               <span
                 style={{
                   fontSize: 10,
@@ -292,7 +300,7 @@ export default function WorkflowPage({
               </span>
             </div>
             <div style={{ fontSize: 12, color: '#64748B', marginTop: 3 }}>
-              Role Anda Saat Ini: <strong style={{ color: '#2563EB' }}>{userRole}</strong> ({currentUser?.name || 'Sanderlina Imelda'})
+              Current Role: <strong style={{ color: '#2563EB' }}>{userRole}</strong> ({currentUser?.name || 'System User'})
             </div>
           </div>
         </div>
@@ -554,7 +562,7 @@ export default function WorkflowPage({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#DC2626' }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#0284C7' }}>
                 Return Ticket for Revision ({rejectDialogItem.ticketNo})
               </div>
               <button
@@ -625,7 +633,7 @@ export default function WorkflowPage({
                   padding: '8px 16px',
                   borderRadius: 8,
                   border: 'none',
-                  background: rejectionReason.trim() ? '#DC2626' : '#E2E8F0',
+                  background: rejectionReason.trim() ? '#0284C7' : '#E2E8F0',
                   color: rejectionReason.trim() ? '#FFFFFF' : '#94A3B8',
                   fontSize: 12,
                   fontWeight: 800,
@@ -663,8 +671,8 @@ function WorkflowItemCard({
   const isRejected = (item.workflowStatus || '').toLowerCase().includes('ditolak') || (item.workflowStatus || '').toLowerCase().includes('revisi')
   const isCompleted = (item.workflowStatus || '').toLowerCase().includes('disahkan') || (item.workflowStatus || '').toLowerCase().includes('selesai') || isLocked
 
-  let cardBorder = isRejected ? '#EF4444' : isCompleted ? '#86EFAC' : '#E2E8F0'
-  let cardBg = isRejected ? '#FEF2F2' : isCompleted ? '#F0FDF4' : '#FFFFFF'
+  let cardBorder = isRejected ? '#0284C7' : isCompleted ? '#86EFAC' : '#E2E8F0'
+  let cardBg = isRejected ? '#EFF6FF' : isCompleted ? '#F0FDF4' : '#FFFFFF'
 
   return (
     <div
@@ -681,7 +689,7 @@ function WorkflowItemCard({
         transition: 'all 0.15s ease'
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = isRejected ? '#DC2626' : '#CBD5E1'
+        e.currentTarget.style.borderColor = isRejected ? '#0284C7' : '#CBD5E1'
         e.currentTarget.style.transform = 'translateY(-1px)'
       }}
       onMouseLeave={(e) => {
@@ -702,7 +710,7 @@ function WorkflowItemCard({
           style={{
             fontSize: 12.5,
             fontWeight: 800,
-            color: isRejected ? '#DC2626' : '#2563EB',
+            color: isRejected ? '#0284C7' : '#2563EB',
             letterSpacing: '0.2px'
           }}
         >
@@ -715,9 +723,9 @@ function WorkflowItemCard({
             padding: '3px 9px',
             fontSize: 10.5,
             fontWeight: 800,
-            background: isRejected ? '#FEE2E2' : isCompleted ? '#DCFCE7' : '#EFF6FF',
-            color: isRejected ? '#DC2626' : isCompleted ? '#166534' : '#1D4ED8',
-            border: `1px solid ${isRejected ? '#FCA5A5' : isCompleted ? '#86EFAC' : '#BFDBFE'}`,
+            background: isRejected ? '#E0F2FE' : isCompleted ? '#DCFCE7' : '#EFF6FF',
+            color: isRejected ? '#0284C7' : isCompleted ? '#166534' : '#1D4ED8',
+            border: `1px solid ${isRejected ? '#BAE6FD' : isCompleted ? '#86EFAC' : '#BFDBFE'}`,
             display: 'inline-flex',
             alignItems: 'center',
             gap: 4
@@ -758,19 +766,19 @@ function WorkflowItemCard({
       </div>
 
       {/* IC Rejection Notes if present */}
-      {isRejected && (item.revisionReason || item.notes) && (
+      {isRejected && (item.revisionReason || item.rejectionReason || item.notes) && (
         <div
           style={{
             marginTop: 8,
             padding: '6px 10px',
             borderRadius: 8,
             background: '#FFFFFF',
-            border: '1px solid #FCA5A5',
-            color: '#B91C1C',
+            border: '1px solid #BAE6FD',
+            color: '#0369A1',
             fontSize: 11
           }}
         >
-          <strong>⚠️ IC Rejection Note:</strong> {item.revisionReason || item.notes}
+          <strong>⚠️ IC Rejection Note:</strong> {item.revisionReason || item.rejectionReason || item.notes}
         </div>
       )}
 
@@ -879,9 +887,9 @@ function WorkflowItemCard({
                 onClick={onRejectIC}
                 title="Reject Verification &amp; Request Revision"
                 style={{
-                  background: '#FEF2F2',
-                  color: '#DC2626',
-                  border: '1px solid #FCA5A5',
+                  background: '#EFF6FF',
+                  color: '#0284C7',
+                  border: '1px solid #BAE6FD',
                   borderRadius: 8,
                   padding: '6px 12px',
                   fontSize: 11.5,
@@ -893,14 +901,14 @@ function WorkflowItemCard({
                   transition: 'all 0.15s ease'
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#DC2626'
+                  e.currentTarget.style.background = '#0284C7'
                   e.currentTarget.style.color = '#FFFFFF'
-                  e.currentTarget.style.borderColor = '#DC2626'
+                  e.currentTarget.style.borderColor = '#0284C7'
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = '#FEF2F2'
-                  e.currentTarget.style.color = '#DC2626'
-                  e.currentTarget.style.borderColor = '#FCA5A5'
+                  e.currentTarget.style.background = '#EFF6FF'
+                  e.currentTarget.style.color = '#0284C7'
+                  e.currentTarget.style.borderColor = '#BAE6FD'
                 }}
               >
                 <XCircle size={13} />

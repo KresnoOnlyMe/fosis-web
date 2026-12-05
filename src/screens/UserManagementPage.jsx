@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import {
   ShieldCheck,
-  Shield,
   Eye,
   EyeOff,
   UserPlus,
@@ -13,8 +12,6 @@ import {
   CheckCircle2,
   X,
   Phone,
-  Lock,
-  ChevronDown,
   ChevronUp,
   AlertTriangle
 } from 'lucide-react'
@@ -44,11 +41,13 @@ function sendWhatsAppMessage(rawPhone, subject, bodyMessage) {
 function getRoleBadgeBg(role = '') {
   const r = role.toLowerCase()
   if (r.includes('dept') || r.includes('head')) return '#0F4C81'
-  if (r.includes('admin')) return '#6750A4'
-  if (r.includes('troubleshoot') || r.includes('operation')) return '#B3261E'
+  if (r.includes('admin')) return '#1E3A8A'
+  if (r.includes('troubleshoot') || r.includes('operation')) return '#0284C7'
   if (r.includes('maintenance')) return '#0284C7'
   return '#10B981'
 }
+
+import AddEditStaffDialog from '../components/users/AddEditStaffDialog'
 
 export default function UserManagementPage({
   users = [],
@@ -81,7 +80,7 @@ export default function UserManagementPage({
     sendWhatsAppMessage(
       targetPhone,
       'FOSIS OPERATIONAL ADMIN ACCOUNT',
-      `Hello Sanderlina Imelda (Admin),\n\nHere is your FOSIS account details:\n• Admin Account: Sanderlina Imelda\n• Phone: ${targetPhone}\n• Status: Active (Super Admin)`
+      `Hello Sanderlina Imelda (Admin),\n\nHere is your FOSIS account details:\n• Admin Account: Sanderlina Imelda\n• Phone: ${targetPhone}\n• Status: Active (Administration Hub)`
     )
     showToast('Opening Admin WhatsApp (+6289665805758)...')
   }
@@ -118,11 +117,11 @@ export default function UserManagementPage({
       {/* Admin / Team Access Header Card */}
       <div
         style={{
-          borderRadius: 16,
-          backgroundColor: isAdmin ? '#F3E8FF' : '#F0FDF4',
-          border: `1px solid ${isAdmin ? '#D8B4FE' : '#BBF7D0'}`,
-          padding: '14px 18px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
+          borderRadius: 12,
+          backgroundColor: '#FFFFFF',
+          border: '1px solid #CBD5E1',
+          padding: '16px 20px',
+          boxShadow: '0 1px 4px rgba(15, 23, 42, 0.04)'
         }}
       >
         <div
@@ -139,22 +138,23 @@ export default function UserManagementPage({
               style={{
                 width: 40,
                 height: 40,
-                borderRadius: 10,
-                background: isAdmin ? '#E9D5FF' : '#DCFCE7',
-                color: isAdmin ? '#7E22CE' : '#16A34A',
+                borderRadius: 8,
+                background: '#EFF6FF',
+                color: '#1E3A8A',
+                border: '1px solid #BFDBFE',
                 display: 'grid',
                 placeItems: 'center',
                 flexShrink: 0
               }}
             >
-              {isAdmin ? <ShieldCheck size={24} /> : <Eye size={22} />}
+              {isAdmin ? <ShieldCheck size={22} /> : <Eye size={20} />}
             </div>
             <div>
               <div
                 style={{
                   fontSize: 15,
                   fontWeight: 800,
-                  color: isAdmin ? '#581C87' : '#14532D'
+                  color: '#0F172A'
                 }}
               >
                 Team Access Permissions &amp; Roles
@@ -162,13 +162,13 @@ export default function UserManagementPage({
               <div
                 style={{
                   fontSize: 11.5,
-                  color: isAdmin ? '#6B21A8' : '#15803D',
+                  color: '#64748B',
                   marginTop: 2
                 }}
               >
                 {isAdmin
-                  ? 'Admin Full Access: Create, Edit, Delete, and View Team Access Permissions'
-                  : 'Team View (Read-Only): View members and roles. Changes are reserved for Admin.'}
+                  ? 'Admin Management: Configure staff roles, permissions, and security PINs'
+                  : 'Team View: Inspect personnel roles, contacts, and security statuses'}
               </div>
             </div>
           </div>
@@ -177,18 +177,18 @@ export default function UserManagementPage({
             <button
               onClick={() => setShowAddDialog(true)}
               style={{
-                background: '#7E22CE',
+                background: '#1E3A8A',
                 color: '#FFFFFF',
                 border: 'none',
-                borderRadius: 10,
-                padding: '8px 14px',
+                borderRadius: 8,
+                padding: '8px 16px',
                 fontSize: 12,
-                fontWeight: 700,
+                fontWeight: 800,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
                 cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(126, 34, 206, 0.25)',
+                boxShadow: '0 2px 6px rgba(30, 58, 138, 0.25)',
                 transition: 'all 0.15s ease'
               }}
             >
@@ -197,50 +197,6 @@ export default function UserManagementPage({
             </button>
           )}
         </div>
-      </div>
-
-      {/* Card: Admin WhatsApp Notification Simulation (+6289665805758) */}
-      <div
-        style={{
-          borderRadius: 12,
-          backgroundColor: '#DCFCE7',
-          border: '1px solid #86EFAC',
-          padding: '12px 16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 10
-        }}
-      >
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#14532D' }}>
-            Admin WhatsApp Notification Simulation (+6289665805758)
-          </div>
-          <div style={{ fontSize: 11, color: '#166534', marginTop: 2 }}>
-            Send staff credentials notification to Admin WhatsApp +6289665805758
-          </div>
-        </div>
-        <button
-          onClick={handleSendAdminWANotification}
-          style={{
-            background: '#16A34A',
-            color: '#FFFFFF',
-            border: 'none',
-            borderRadius: 8,
-            padding: '7px 12px',
-            fontSize: 11.5,
-            fontWeight: 700,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            cursor: 'pointer',
-            transition: 'background 0.15s ease'
-          }}
-        >
-          <Send size={13} />
-          <span>Send WA (+62)</span>
-        </button>
       </div>
 
       {/* Read-Only Info Banner for non-admin */}
@@ -287,7 +243,7 @@ export default function UserManagementPage({
           initialRole="Field Engineer"
           initialTeam="Field Operations"
           initialPhone="+6281200000000"
-          initialPasswordPin="1234567890"
+          initialPasswordPin=""
           onDismiss={() => setShowAddDialog(false)}
           onSubmit={(name, role, team, phone, passwordPin) => {
             if (onAddUser) {
@@ -307,7 +263,7 @@ export default function UserManagementPage({
           initialRole={userToEdit.role}
           initialTeam={userToEdit.region || userToEdit.role}
           initialPhone={userToEdit.phone || '+6281200000000'}
-          initialPasswordPin={userToEdit.passwordPin || '1234567890'}
+          initialPasswordPin=""
           onDismiss={() => setUserToEdit(null)}
           onSubmit={(name, role, team, phone, passwordPin) => {
             if (onUpdateUser) {
@@ -353,7 +309,7 @@ export default function UserManagementPage({
               border: '1px solid #CBD5E1'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#DC2626' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#D97706' }}>
               <AlertTriangle size={24} />
               <div style={{ fontSize: 16, fontWeight: 800 }}>Confirm Staff Removal</div>
             </div>
@@ -387,9 +343,16 @@ export default function UserManagementPage({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (onDeleteUser) onDeleteUser(userToDelete)
-                  const deletedName = userToDelete.name
+                onClick={async () => {
+                  const deletedName = userToDelete?.name || 'Staff'
+                  if (onDeleteUser && userToDelete) {
+                    const res = await onDeleteUser(userToDelete)
+                    if (res && res.success === false) {
+                      showToast(res.message || `Failed to remove staff member.`)
+                      setUserToDelete(null)
+                      return
+                    }
+                  }
                   setUserToDelete(null)
                   showToast(`Staff member '${deletedName}' has been removed.`)
                 }}
@@ -397,7 +360,7 @@ export default function UserManagementPage({
                   padding: '7px 14px',
                   borderRadius: 8,
                   border: 'none',
-                  background: '#DC2626',
+                  background: '#1E3A8A',
                   color: '#FFFFFF',
                   fontSize: 12,
                   fontWeight: 700,
@@ -440,7 +403,7 @@ function UserPermissionCard({
   const roleText =
     user.region === user.role ? user.role : `${user.region || user.role} • ${user.role}`
   const formattedPhone = formatToIndonesianWhatsApp(user.phone)
-  const displayPin = user.passwordPin || '1234567890'
+  const displayPin = user.passwordPin || '••••••••'
 
   const handleSendWA = () => {
     sendWhatsAppMessage(
@@ -602,9 +565,9 @@ function UserPermissionCard({
                     width: 32,
                     height: 32,
                     borderRadius: 8,
-                    border: '1px solid #FECACA',
-                    background: '#FEF2F2',
-                    color: '#DC2626',
+                    border: '1px solid #BAE6FD',
+                    background: '#F0F9FF',
+                    color: '#0284C7',
                     display: 'grid',
                     placeItems: 'center',
                     cursor: 'pointer'
@@ -767,251 +730,6 @@ function PermissionSwitch({ title, subtitle, checked, onChange }) {
           }}
         />
       </label>
-    </div>
-  )
-}
-
-function AddEditStaffDialog({
-  title,
-  initialName,
-  initialRole,
-  initialTeam,
-  initialPhone,
-  initialPasswordPin,
-  onDismiss,
-  onSubmit
-}) {
-  const [name, setName] = useState(initialName)
-  const [teamName, setTeamName] = useState(initialTeam || 'Field Operations Team')
-  const [selectedRole, setSelectedRole] = useState(initialRole || 'Field Operations Team')
-  const [phone, setPhone] = useState(formatToIndonesianWhatsApp(initialPhone))
-  const [passwordPin, setPasswordPin] = useState(initialPasswordPin || '1234567890')
-
-  const teamsList = [
-    'Super Admin',
-    'Field Operations Team',
-    'IC Service Operation',
-    'IC Service Maintenance',
-    'Administration Hub',
-    'Department Head'
-  ]
-
-  const handleTeamSelect = (team) => {
-    setTeamName(team)
-    if (team === 'Super Admin') setSelectedRole('Super Admin')
-    else if (team === 'Field Operations Team') setSelectedRole('Field Operations Team')
-    else if (team === 'IC Service Operation') setSelectedRole('IC Service Operation')
-    else if (team === 'IC Service Maintenance') setSelectedRole('IC Service Maintenance')
-    else if (team === 'Administration Hub') setSelectedRole('Administration Hub')
-    else if (team === 'Department Head') setSelectedRole('Department Head')
-  }
-
-  const handlePhoneChange = (input) => {
-    const clean = input.replace(/-/g, '').replace(/\s+/g, '')
-    setPhone(clean)
-  }
-
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={onDismiss}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(15, 23, 42, 0.45)',
-        display: 'grid',
-        placeItems: 'center',
-        zIndex: 999,
-        padding: 16
-      }}
-    >
-      <div
-        className="modal fosis-responsive-dialog"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 'min(500px, 94vw)',
-          background: '#FFFFFF',
-          borderRadius: 18,
-          boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
-          border: '1px solid #CBD5E1',
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column'
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderBottom: '1px solid #E2E8F0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: '#F8FAFC'
-          }}
-        >
-          <div style={{ fontWeight: 800, fontSize: 15, color: '#0F172A' }}>{title}</div>
-          <button
-            type="button"
-            onClick={onDismiss}
-            style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748B' }}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {/* User Name */}
-          <div>
-            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>
-              User : Team / Staff Name
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter team or staff member name..."
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                fontSize: 12.5,
-                outline: 'none'
-              }}
-            />
-          </div>
-
-          {/* Password PIN (Numbers Only) */}
-          <div>
-            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>
-              Password PIN (Numbers Only)
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              pattern="[0-9]*"
-              value={passwordPin}
-              onChange={(e) => setPasswordPin(e.target.value.replace(/\D/g, ''))}
-              placeholder="e.g.: 1234567890"
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                fontSize: 12.5,
-                outline: 'none'
-              }}
-            />
-          </div>
-
-          {/* Select Team / Department Chips */}
-          <div>
-            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 6 }}>
-              Select Team / Department:
-            </label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {teamsList.map((team) => {
-                const isSelected = teamName === team
-                return (
-                  <button
-                    key={team}
-                    type="button"
-                    onClick={() => handleTeamSelect(team)}
-                    style={{
-                      padding: '5px 10px',
-                      borderRadius: 999,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      border: '1px solid',
-                      borderColor: isSelected ? '#7E22CE' : '#CBD5E1',
-                      background: isSelected ? '#F3E8FF' : '#FFFFFF',
-                      color: isSelected ? '#7E22CE' : '#475569',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    {team}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Phone Number / WhatsApp (+62) */}
-          <div>
-            <label style={{ fontSize: 11.5, fontWeight: 700, color: '#334155', display: 'block', marginBottom: 4 }}>
-              Phone Number / WhatsApp (+62)
-            </label>
-            <input
-              type="text"
-              value={phone}
-              onChange={(e) => handlePhoneChange(e.target.value)}
-              placeholder="e.g.: +6281234567890"
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: 8,
-                border: '1px solid #CBD5E1',
-                fontSize: 12.5,
-                outline: 'none'
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div
-          style={{
-            padding: '12px 20px',
-            borderTop: '1px solid #E2E8F0',
-            background: '#F8FAFC',
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: 8
-          }}
-        >
-          <button
-            type="button"
-            onClick={onDismiss}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 8,
-              border: '1px solid #CBD5E1',
-              background: '#FFFFFF',
-              color: '#475569',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!name.trim()) return
-              const cleanPhone = formatToIndonesianWhatsApp(phone)
-              onSubmit(name.trim(), selectedRole, teamName, cleanPhone, passwordPin)
-            }}
-            disabled={!name.trim()}
-            style={{
-              padding: '8px 16px',
-              borderRadius: 8,
-              border: 'none',
-              background: name.trim() ? '#7E22CE' : '#94A3B8',
-              color: '#FFFFFF',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: name.trim() ? 'pointer' : 'default',
-              boxShadow: name.trim() ? '0 2px 6px rgba(126, 34, 206, 0.25)' : 'none'
-            }}
-          >
-            Save Access Settings
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

@@ -1,19 +1,12 @@
 import React, { useMemo, useState } from 'react'
 import {
-  Users,
   Search,
-  CheckCircle2,
-  TrendingUp,
-  Award,
-  Filter,
   X,
-  ExternalLink,
-  ChevronRight,
-  Briefcase
+  ChevronRight
 } from 'lucide-react'
 import KPICard from './KPICard'
 import { useFosis } from '../../context/FosisContext'
-import { normalizeRole, ROLES, getPersonalTickets } from '../../utils/permissions'
+import { normalizeRole, ROLES, getPersonalTickets, canViewModule } from '../../utils/permissions'
 
 export default function EngineerKPIDashboard({ onSelectTicket }) {
   const { tickets, users, activeUser } = useFosis()
@@ -28,6 +21,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
   const isIC = activeUserRole === ROLES.IC_TROUBLESHOOT || activeUserRole === ROLES.IC_MAINTENANCE
   const isAdmin = activeUserRole === ROLES.ADMIN
   const isDeptHead = activeUserRole === ROLES.DEPT_HEAD
+  const hasAdminAccess = canViewModule(activeUser, 'administrasi')
 
   // Compute dynamic KPI metrics per engineer based on real tickets in central store
   const engineerMetrics = useMemo(() => {
@@ -53,6 +47,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
 
     // Aggregate tickets
     tickets.forEach((t) => {
+      if (t.type === 'ADMINISTRASI' && !hasAdminAccess) return
       const engName = t.engineerName || t.pic
       if (!engName) return
 
@@ -134,7 +129,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
     return list.filter((eng) => {
       if (moduleFilter === 'TROUBLESHOOT' && eng.troubleshootCount === 0) return false
       if (moduleFilter === 'MAINTENANCE' && eng.maintenanceCount === 0) return false
-      if (moduleFilter === 'ADMINISTRASI' && eng.adminCount === 0) return false
+      if (hasAdminAccess && moduleFilter === 'ADMINISTRASI' && eng.adminCount === 0) return false
 
       if (!search) return true
       const q = search.toLowerCase()
@@ -144,12 +139,13 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
         eng.role.toLowerCase().includes(q)
       )
     })
-  }, [engineerMetrics, search, moduleFilter, activeUser, isTeknisi, isIC])
+  }, [engineerMetrics, search, moduleFilter, activeUser, isTeknisi, isIC, hasAdminAccess])
 
   // Personal metrics for personal view (Teknisi & IC & Admin personal)
   const personalTickets = useMemo(() => {
-    return getPersonalTickets(activeUser, tickets)
-  }, [activeUser, tickets])
+    const list = getPersonalTickets(activeUser, tickets)
+    return hasAdminAccess ? list : list.filter((t) => t.type !== 'ADMINISTRASI')
+  }, [activeUser, tickets, hasAdminAccess])
 
   const personalTroubleshoot = personalTickets.filter((t) => t.type === 'TROUBLESHOOT')
   const personalMaintenance = personalTickets.filter((t) => t.type === 'MAINTENANCE')
@@ -322,7 +318,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
             <option value="ALL">All Modules</option>
             <option value="TROUBLESHOOT">Troubleshoot</option>
             <option value="MAINTENANCE">Maintenance</option>
-            <option value="ADMINISTRASI">Administration</option>
+            {hasAdminAccess && <option value="ADMINISTRASI">Administration</option>}
           </select>
 
           <select
@@ -376,7 +372,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
                 <th style={thStyle}>TOTAL TICKETS</th>
                 <th style={thStyle}>TROUBLESHOOT</th>
                 <th style={thStyle}>MAINTENANCE</th>
-                <th style={thStyle}>ADMINISTRATION</th>
+                {hasAdminAccess && <th style={thStyle}>ADMINISTRATION</th>}
                 <th style={thStyle}>SLA RATE</th>
                 <th style={thStyle}>RESOLUTION</th>
                 <th style={thStyle}>DETAILS</th>
@@ -385,7 +381,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
             <tbody>
               {filteredEngineers.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: '32px', color: '#98A2B3' }}>
+                  <td colSpan={hasAdminAccess ? 9 : 8} style={{ textAlign: 'center', padding: '32px', color: '#98A2B3' }}>
                     No matching performance records found.
                   </td>
                 </tr>
@@ -427,7 +423,7 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
                     </td>
                     <td style={tdStyle}>{eng.troubleshootCount}</td>
                     <td style={tdStyle}>{eng.maintenanceCount}</td>
-                    <td style={tdStyle}>{eng.adminCount}</td>
+                    {hasAdminAccess && <td style={tdStyle}>{eng.adminCount}</td>}
                     <td style={tdStyle}>
                       <span
                         style={{
@@ -572,65 +568,74 @@ export default function EngineerKPIDashboard({ onSelectTicket }) {
               </div>
 
               <div>
-                <h4 style={{ fontSize: 12.5, fontWeight: 700, color: '#101828', margin: '0 0 8px 0' }}>
-                  Assigned Tickets ({selectedEngineerDetail.tickets.length})
-                </h4>
-                {selectedEngineerDetail.tickets.length === 0 ? (
-                  <div style={{ fontSize: 11.5, color: '#98A2B3', padding: '16px 0', textAlign: 'center' }}>
-                    No tickets assigned to this personnel yet.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {selectedEngineerDetail.tickets.map((t) => (
-                      <div
-                        key={t.id}
-                        onClick={() => {
-                          setSelectedEngineerDetail(null)
-                          onSelectTicket?.(t)
-                        }}
-                        style={{
-                          padding: '10px 12px',
-                          borderRadius: 8,
-                          border: '1px solid #E4E7EC',
-                          background: '#FFFFFF',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          cursor: 'pointer',
-                          transition: 'background 0.15s ease'
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#F9FAFB')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
-                      >
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: '#4B45F5' }}>
-                              {t.ticketNo}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: 9.5,
-                                fontWeight: 700,
-                                background: '#F2F4F7',
-                                color: '#344054',
-                                padding: '1px 5px',
-                                borderRadius: 4
+                {(() => {
+                  const visibleDetailTickets = selectedEngineerDetail.tickets.filter(
+                    (t) => hasAdminAccess || t.type !== 'ADMINISTRASI'
+                  )
+                  return (
+                    <>
+                      <h4 style={{ fontSize: 12.5, fontWeight: 700, color: '#101828', margin: '0 0 8px 0' }}>
+                        Assigned Tickets ({visibleDetailTickets.length})
+                      </h4>
+                      {visibleDetailTickets.length === 0 ? (
+                        <div style={{ fontSize: 11.5, color: '#98A2B3', padding: '16px 0', textAlign: 'center' }}>
+                          No tickets assigned to this personnel yet.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {visibleDetailTickets.map((t) => (
+                            <div
+                              key={t.id}
+                              onClick={() => {
+                                setSelectedEngineerDetail(null)
+                                onSelectTicket?.(t)
                               }}
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: 8,
+                                border: '1px solid #E4E7EC',
+                                background: '#FFFFFF',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                cursor: 'pointer',
+                                transition: 'background 0.15s ease'
+                              }}
+                              onMouseEnter={(e) => (e.currentTarget.style.background = '#F9FAFB')}
+                              onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
                             >
-                              {t.type}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: 11.5, color: '#344054', marginTop: 2 }}>{t.title}</div>
-                        </div>
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: '#4B45F5' }}>
+                                    {t.ticketNo}
+                                  </span>
+                                  <span
+                                    style={{
+                                      fontSize: 9.5,
+                                      fontWeight: 700,
+                                      background: '#F2F4F7',
+                                      color: '#344054',
+                                      padding: '1px 5px',
+                                      borderRadius: 4
+                                    }}
+                                  >
+                                    {t.type}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: 11.5, color: '#344054', marginTop: 2 }}>{t.title}</div>
+                              </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ fontSize: 10, color: '#667085' }}>{t.workflowStatus}</span>
-                          <ChevronRight size={14} color="#98A2B3" />
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span style={{ fontSize: 10, color: '#667085' }}>{t.workflowStatus}</span>
+                                <ChevronRight size={14} color="#98A2B3" />
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      )}
+                    </>
+                  )
+                })()}
               </div>
             </div>
           </div>

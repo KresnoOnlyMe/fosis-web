@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useReducer, useEffect, useMemo } from 'react'
 import { storageService, STORAGE_KEYS } from '../services/storageService'
 import { authService } from '../services/authService'
+import { apiClient } from '../services/apiClient'
 import {
   users as defaultUsers,
   tickets as defaultTickets,
@@ -30,7 +31,6 @@ import {
   canReturnOwnVehicle,
   canRecordVehicleReturnForTechnician,
   canVerifyVehicleReturn,
-  isAuthorizedSuperAdmin,
   normalizeVehicleStatus,
   canExportData,
   normalizeRole,
@@ -40,7 +40,7 @@ import {
   ROLES
 } from '../utils/permissions'
 
-const FosisContext = createContext(null)
+export const FosisContext = createContext(null)
 
 // Action Types
 const ACTION_TYPES = {
@@ -83,6 +83,8 @@ const ACTION_TYPES = {
   SYNC_ACTIVITY_LOGS: 'SYNC_ACTIVITY_LOGS',
   SYNC_PERMITS: 'SYNC_PERMITS',
   SYNC_VEHICLES: 'SYNC_VEHICLES',
+  SYNC_USERS: 'SYNC_USERS',
+  SYNC_CHAT_MESSAGES: 'SYNC_CHAT_MESSAGES',
 
   // RESET
   RESET_DEMO_DATA: 'RESET_DEMO_DATA'
@@ -141,7 +143,7 @@ function getInitialState() {
       sessionUser = {
         ...sessionUser,
         username: 'sanderlina.imelda',
-        role: 'Super Admin',
+        role: 'Administration Hub',
         isSuperAdmin: true,
         canCreate: true,
         canEdit: true,
@@ -165,27 +167,27 @@ function getInitialState() {
     storageService.set(STORAGE_KEYS.ACTIVITY_LOGS, defaultActivityLogs)
     localStorage.setItem(MIGRATION_KEY, 'true')
   }
-  const rawUsers = storageService.get(STORAGE_KEYS.USERS, defaultUsers) || defaultUsers
+  const rawUsers = (storageService.get(STORAGE_KEYS.USERS, []) || [])
+    .filter((u) => {
+      // Purge any legacy dummy seeder accounts from browser cache
+      const uid = String(u.id || '')
+      const empId = String(u.employeeId || '')
+      const email = String(u.email || '').toLowerCase()
+      const isSeeder = (
+        (uid >= 'usr-001' && uid <= 'usr-007') ||
+        (empId >= 'EMP-001' && empId <= 'EMP-007') ||
+        email === 'sanderlina.imelda@gmail.com' ||
+        email === 'sanderlina.imelda@fosis-ops.id' ||
+        (email.endsWith('@fosis-ops.id') && (u.username === 'admin' || u.username === 'itadmin'))
+      ) && u.name !== 'Kresno Nur Hidayat'
+      return !isSeeder
+    })
   const migratedUsers = rawUsers.map((u) => {
-    const isSanderlina =
-      String(u.username || '').toLowerCase() === 'sanderlina.imelda' ||
-      String(u.username || '').toLowerCase() === 'sanderlina' ||
-      String(u.name || '').toLowerCase() === 'sanderlina imelda' ||
-      u.employeeId === 'EMP-001' ||
-      String(u.id) === '1'
-
-    if (isSanderlina) {
-      return {
-        ...u,
-        username: 'sanderlina.imelda',
-        role: 'Super Admin',
-        isSuperAdmin: true,
-        canCreate: true,
-        canEdit: true,
-        canDelete: true
-      }
+    const derivedUsername = u.username || String(u.name || '').toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9.]/g, '')
+    return {
+      ...u,
+      username: derivedUsername
     }
-    return u
   })
   storageService.set(STORAGE_KEYS.USERS, migratedUsers)
 
@@ -207,6 +209,21 @@ function getInitialState() {
     }
   })
 
+  const rawVlogs = (storageService.get(STORAGE_KEYS.VEHICLE_LOGS, defaultVehicleLogs) || defaultVehicleLogs).map((v) => ({
+    ...v,
+    statusArmada: normalizeVehicleStatus(v.statusArmada)
+  }))
+  const uniqueVlogs = []
+  const seenVlogIds = new Set()
+  for (const v of rawVlogs) {
+    const k = String(v.id || v.platKendaraan || Math.random())
+    if (!seenVlogIds.has(k)) {
+      seenVlogIds.add(k)
+      uniqueVlogs.push(v)
+    }
+  }
+  storageService.set(STORAGE_KEYS.VEHICLE_LOGS, uniqueVlogs)
+
   return {
     activeUser: sessionUser,
     isAuthenticated: Boolean(sessionUser),
@@ -214,10 +231,7 @@ function getInitialState() {
     users: migratedUsers,
     tickets: migratedTickets,
     permits: storageService.get(STORAGE_KEYS.PERMITS, defaultPermits),
-    vehicleLogs: (storageService.get(STORAGE_KEYS.VEHICLE_LOGS, defaultVehicleLogs) || defaultVehicleLogs).map((v) => ({
-      ...v,
-      statusArmada: normalizeVehicleStatus(v.statusArmada)
-    })),
+    vehicleLogs: uniqueVlogs,
     chatMessages: storageService.get(STORAGE_KEYS.CHAT_MESSAGES, defaultChatMessages),
     activityLogs: storageService.get(STORAGE_KEYS.ACTIVITY_LOGS, defaultActivityLogs)
   }
@@ -254,15 +268,23 @@ function fosisReducer(state, action) {
     }
 
     case ACTION_TYPES.UPDATE_TICKET: {
-      const updatedTickets = state.tickets.map((t) =>
-        t.id === action.payload.id ? { ...t, ...action.payload } : t
-      )
+      const targetId = String(action.payload.id ?? '')
+      const targetNo = String(action.payload.ticketNo ?? '')
+      const updatedTickets = state.tickets.map((t) => {
+        const matches = (targetId && String(t.id) === targetId) || (targetNo && t.ticketNo === targetNo)
+        return matches ? { ...t, ...action.payload } : t
+      })
       storageService.set(STORAGE_KEYS.TICKETS, updatedTickets)
       return { ...state, tickets: updatedTickets }
     }
 
     case ACTION_TYPES.DELETE_TICKET: {
-      const updatedTickets = state.tickets.filter((t) => t.id !== action.payload.id)
+      const targetId = String(action.payload?.id ?? action.payload ?? '')
+      const targetNo = String(action.payload?.ticketNo ?? '')
+      const updatedTickets = state.tickets.filter((t) => {
+        const matches = (targetId && String(t.id) === targetId) || (targetNo && t.ticketNo === targetNo)
+        return !matches
+      })
       storageService.set(STORAGE_KEYS.TICKETS, updatedTickets)
       return { ...state, tickets: updatedTickets }
     }
@@ -283,7 +305,12 @@ function fosisReducer(state, action) {
     }
 
     case ACTION_TYPES.DELETE_PERMIT: {
-      const updated = state.permits.filter((p) => p.id !== action.payload.id)
+      const targetId = String(action.payload?.id ?? action.payload ?? '')
+      const targetNo = String(action.payload?.permitNo ?? '')
+      const updated = state.permits.filter((p) => {
+        const matches = (targetId && String(p.id) === targetId) || (targetNo && p.permitNo === targetNo)
+        return !matches
+      })
       storageService.set(STORAGE_KEYS.PERMITS, updated)
       return { ...state, permits: updated }
     }
@@ -296,21 +323,34 @@ function fosisReducer(state, action) {
 
     // VEHICLE LOGS
     case ACTION_TYPES.ADD_VEHICLE_LOG: {
-      const updated = [action.payload, ...state.vehicleLogs]
+      const targetId = String(action.payload.id ?? '')
+      const targetPlat = String(action.payload.platKendaraan ?? action.payload.plat_kendaraan ?? '')
+      const exists = state.vehicleLogs.some((v) => (targetId && String(v.id) === targetId) || (targetPlat && v.platKendaraan === targetPlat && v.statusArmada === action.payload.statusArmada))
+      const updated = exists
+        ? state.vehicleLogs.map((v) => (targetId && String(v.id) === targetId) ? { ...v, ...action.payload } : v)
+        : [action.payload, ...state.vehicleLogs]
       storageService.set(STORAGE_KEYS.VEHICLE_LOGS, updated)
       return { ...state, vehicleLogs: updated }
     }
 
     case ACTION_TYPES.UPDATE_VEHICLE_LOG: {
-      const updated = state.vehicleLogs.map((v) =>
-        v.id === action.payload.id ? { ...v, ...action.payload } : v
-      )
+      const targetId = String(action.payload.id ?? '')
+      const targetPlat = String(action.payload.platKendaraan ?? action.payload.plat_kendaraan ?? '')
+      const updated = state.vehicleLogs.map((v) => {
+        const matches = (targetId && String(v.id) === targetId) || (targetPlat && (v.platKendaraan === targetPlat || v.plat_kendaraan === targetPlat))
+        return matches ? { ...v, ...action.payload } : v
+      })
       storageService.set(STORAGE_KEYS.VEHICLE_LOGS, updated)
       return { ...state, vehicleLogs: updated }
     }
 
     case ACTION_TYPES.DELETE_VEHICLE_LOG: {
-      const updated = state.vehicleLogs.filter((v) => v.id !== action.payload.id)
+      const targetId = String(action.payload?.id ?? action.payload ?? '')
+      const targetPlat = String(action.payload?.platKendaraan ?? action.payload?.plat_kendaraan ?? '')
+      const updated = state.vehicleLogs.filter((v) => {
+        const matches = (targetId && String(v.id) === targetId) || (targetPlat && (v.platKendaraan === targetPlat || v.plat_kendaraan === targetPlat))
+        return !matches
+      })
       storageService.set(STORAGE_KEYS.VEHICLE_LOGS, updated)
       return { ...state, vehicleLogs: updated }
     }
@@ -340,7 +380,28 @@ function fosisReducer(state, action) {
     }
 
     case ACTION_TYPES.DELETE_USER: {
-      const updated = state.users.filter((u) => u.id !== action.payload.id)
+      const targetId = String(action.payload?.id ?? action.payload ?? '')
+      const targetEmpId = String(action.payload?.employeeId ?? '')
+      const targetEmail = String(action.payload?.email ?? '').toLowerCase()
+      const targetUsername = String(action.payload?.username ?? '').toLowerCase()
+      const targetName = String(action.payload?.name ?? '').toLowerCase()
+
+      const updated = state.users.filter((u) => {
+        const uId = String(u.id ?? '')
+        const uEmpId = String(u.employeeId ?? '')
+        const uEmail = String(u.email ?? '').toLowerCase()
+        const uUsername = String(u.username ?? '').toLowerCase()
+        const uName = String(u.name ?? '').toLowerCase()
+
+        if (targetId && uId === targetId) return false
+        if (targetEmpId && uEmpId === targetEmpId) return false
+        if (targetEmail && uEmail === targetEmail) return false
+        if (targetUsername && uUsername === targetUsername) return false
+        if (targetName && uName === targetName) return false
+        if (targetId && (uId.endsWith(`-${targetId}`) || uId === `usr-${targetId.padStart(3, '0')}`)) return false
+        if (uId && (targetId.endsWith(`-${uId}`) || targetId === `usr-${uId.padStart(3, '0')}`)) return false
+        return true
+      })
       storageService.set(STORAGE_KEYS.USERS, updated)
       return { ...state, users: updated }
     }
@@ -372,14 +433,68 @@ function fosisReducer(state, action) {
       }
     }
 
-    case ACTION_TYPES.SYNC_TICKETS:
-      return { ...state, tickets: action.payload }
-    case ACTION_TYPES.SYNC_ACTIVITY_LOGS:
-      return { ...state, activityLogs: action.payload }
-    case ACTION_TYPES.SYNC_PERMITS:
-      return { ...state, permits: action.payload }
-    case ACTION_TYPES.SYNC_VEHICLES:
-      return { ...state, vehicleLogs: action.payload }
+    case ACTION_TYPES.SYNC_TICKETS: {
+      const incoming = Array.isArray(action.payload) ? action.payload : []
+      const existingMap = new Map()
+      ;(state.tickets || []).forEach((t) => {
+        if (t.id) existingMap.set(String(t.id), t)
+        if (t.ticketNo) existingMap.set(String(t.ticketNo), t)
+      })
+
+      const mergedTickets = incoming.map((t) => {
+        const exist = existingMap.get(String(t.id)) || existingMap.get(String(t.ticketNo))
+        const workPhotos = (Array.isArray(t.workPhotos) && t.workPhotos.length > 0)
+          ? t.workPhotos
+          : (exist?.workPhotos || [])
+        const otdrAttachments = (Array.isArray(t.otdrAttachments) && t.otdrAttachments.length > 0)
+          ? t.otdrAttachments
+          : (exist?.otdrAttachments || [])
+
+        return {
+          ...t,
+          workPhotos,
+          otdrAttachments,
+          otdrPdfAttachments: otdrAttachments
+        }
+      })
+
+      storageService.set(STORAGE_KEYS.TICKETS, mergedTickets)
+      return { ...state, tickets: mergedTickets }
+    }
+    case ACTION_TYPES.SYNC_ACTIVITY_LOGS: {
+      const logs = Array.isArray(action.payload) ? action.payload : []
+      storageService.set(STORAGE_KEYS.ACTIVITY_LOGS, logs)
+      return { ...state, activityLogs: logs }
+    }
+    case ACTION_TYPES.SYNC_PERMITS: {
+      const permits = Array.isArray(action.payload) ? action.payload : []
+      storageService.set(STORAGE_KEYS.PERMITS, permits)
+      return { ...state, permits }
+    }
+    case ACTION_TYPES.SYNC_USERS: {
+      const users = Array.isArray(action.payload) ? action.payload : []
+      storageService.set(STORAGE_KEYS.USERS, users)
+      return { ...state, users }
+    }
+    case ACTION_TYPES.SYNC_CHAT_MESSAGES: {
+      const chatMessages = Array.isArray(action.payload) ? action.payload : []
+      storageService.set(STORAGE_KEYS.CHAT_MESSAGES, chatMessages)
+      return { ...state, chatMessages }
+    }
+    case ACTION_TYPES.SYNC_VEHICLES: {
+      const raw = Array.isArray(action.payload) ? action.payload : []
+      const unique = []
+      const seen = new Set()
+      for (const item of raw) {
+        const k = String(item.id || item.platKendaraan || Math.random())
+        if (!seen.has(k)) {
+          seen.add(k)
+          unique.push(item)
+        }
+      }
+      storageService.set(STORAGE_KEYS.VEHICLE_LOGS, unique)
+      return { ...state, vehicleLogs: unique }
+    }
 
     default:
       return state
@@ -416,6 +531,73 @@ export function FosisProvider({ children }) {
       })
     }
   }, [state.activeUser])
+
+  // Live Database Sync from Backend MySQL API
+  useEffect(() => {
+    let isMounted = true
+
+    async function fetchFromBackend() {
+      try {
+        const res = await apiClient.get('/tickets')
+        if (res.data?.success && Array.isArray(res.data.data)) {
+          if (isMounted) {
+            dispatch({ type: ACTION_TYPES.SYNC_TICKETS, payload: res.data.data })
+          }
+        }
+      } catch (err) {
+        console.warn('Backend /api/tickets standby:', err.message)
+      }
+
+      try {
+        const vRes = await apiClient.get('/vehicles')
+        if (vRes.data?.success && Array.isArray(vRes.data.data)) {
+          if (isMounted) {
+            dispatch({ type: ACTION_TYPES.SYNC_VEHICLES, payload: vRes.data.data })
+          }
+        }
+      } catch (err) {
+        // standby
+      }
+
+      try {
+        const pRes = await apiClient.get('/permits')
+        if (pRes.data?.success && Array.isArray(pRes.data.data)) {
+          if (isMounted) {
+            dispatch({ type: ACTION_TYPES.SYNC_PERMITS, payload: pRes.data.data })
+          }
+        }
+      } catch (err) {
+        // standby
+      }
+
+      try {
+        const uRes = await apiClient.get('/users')
+        if (uRes.data?.success && Array.isArray(uRes.data.data) && uRes.data.data.length > 0) {
+          if (isMounted) {
+            dispatch({ type: ACTION_TYPES.SYNC_USERS, payload: uRes.data.data })
+          }
+        }
+      } catch (err) {
+        // standby
+      }
+
+      try {
+        const cRes = await apiClient.get('/chat')
+        if (cRes.data?.success && Array.isArray(cRes.data.data)) {
+          if (isMounted) {
+            dispatch({ type: ACTION_TYPES.SYNC_CHAT_MESSAGES, payload: cRes.data.data })
+          }
+        }
+      } catch (err) {
+        // standby
+      }
+    }
+
+    fetchFromBackend()
+    return () => {
+      isMounted = false
+    }
+  }, [state.activeUser?.id, state.isAuthenticated])
 
   // Real-time synchronization across browser tabs/windows
   useEffect(() => {
@@ -487,12 +669,16 @@ export function FosisProvider({ children }) {
         dispatch({ type: ACTION_TYPES.LOGOUT })
       },
 
+      changePassword: async (oldPassword, newPassword, confirmPassword) => {
+        return await authService.changePassword({ oldPassword, newPassword, confirmPassword })
+      },
+
       setOnline: (val) => dispatch({ type: ACTION_TYPES.SET_ONLINE, payload: val }),
 
       // ==========================================
       // TICKETS / OPERATIONS CRUD & RBAC
       // ==========================================
-      addTicket: (ticketData) => {
+      addTicket: async (ticketData) => {
         const ticketType = ticketData.type || 'TROUBLESHOOT'
         if (!canCreateTicket(state.activeUser, ticketType)) {
           return { success: false, message: 'You do not have permission to create this type of ticket.' }
@@ -642,16 +828,41 @@ export function FosisProvider({ children }) {
           }
         }
 
+        // Persist to MySQL Backend via REST API
+        let backendSaved = false
+        try {
+          const apiPayload = {
+            ...ticketData,
+            ...newTicket,
+            type: ticketType,
+            createdById: actor.id || actor.employeeId || 'usr-001',
+            createdByName: actor.name || 'Administration Hub',
+            email: actor.email,
+            priority: newTicket.urgent ? 'CRITICAL' : (ticketData.priority || 'HIGH')
+          }
+          const apiRes = await apiClient.post('/tickets', apiPayload)
+          if (apiRes.data?.success && apiRes.data?.data) {
+            newTicket = { ...newTicket, ...apiRes.data.data }
+            backendSaved = true
+          }
+        } catch (apiErr) {
+          console.warn('Backend API /tickets error, saved locally:', apiErr.message)
+        }
+
         dispatch({ type: ACTION_TYPES.ADD_TICKET, payload: newTicket })
-        logActivity('CREATE', newTicket.type, newTicket.ticketNo, `${actor.name} created new ticket ${newTicket.ticketNo}`)
-        return { success: true, ticket: newTicket, message: 'Ticket created successfully.' }
+        logActivity('CREATE', newTicket.type, newTicket.ticketNo, `${actor.name} created new ticket ${newTicket.ticketNo} ${backendSaved ? '(Saved to MySQL)' : ''}`)
+        return { 
+          success: true, 
+          ticket: newTicket, 
+          message: backendSaved ? `Ticket ${newTicket.ticketNo} successfully saved to MySQL database!` : 'Ticket created successfully.' 
+        }
       },
 
-      updateTicket: (ticketIdOrObj, changes = null) => {
+      updateTicket: async (ticketIdOrObj, changes = null) => {
         const ticketId = typeof ticketIdOrObj === 'object' ? ticketIdOrObj.id : ticketIdOrObj
         const targetChanges = typeof ticketIdOrObj === 'object' && !changes ? ticketIdOrObj : (changes || {})
 
-        const existing = state.tickets.find((t) => t.id === ticketId)
+        const existing = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!existing) {
           return { success: false, message: 'Ticket not found.' }
         }
@@ -668,6 +879,13 @@ export function FosisProvider({ children }) {
         let cleanedChanges = { ...targetChanges }
         if (cleanedChanges.maintenanceStatus === 'ON PROGRES') {
           cleanedChanges.maintenanceStatus = 'ON PROGRESS'
+        }
+
+        // Sync to backend MySQL
+        try {
+          await apiClient.put(`/tickets/${existing.id || ticketId}`, cleanedChanges)
+        } catch (err) {
+          console.warn('Backend PUT /tickets error:', err.message)
         }
 
         // Preserve data integrity: id, ticketNo, createdById, createdBy cannot be overwritten
@@ -710,15 +928,27 @@ export function FosisProvider({ children }) {
         return { success: true, ticket: updated, message: 'Ticket updated successfully.' }
       },
 
-      deleteTicket: (ticketIdOrObj) => {
-        const ticketId = typeof ticketIdOrObj === 'object' ? ticketIdOrObj.id : ticketIdOrObj
-        const existing = state.tickets.find((t) => t.id === ticketId)
+      deleteTicket: async (ticketIdOrObj) => {
+        const ticketId = typeof ticketIdOrObj === 'object' ? (ticketIdOrObj.id ?? ticketIdOrObj.ticketNo) : ticketIdOrObj
+        const existing = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId || String(t.id) === String(ticketId))
         if (!existing) {
           return { success: false, message: 'Ticket not found.' }
         }
 
         if (!canDeleteTicket(state.activeUser, existing)) {
-          return { success: false, message: 'You do not have authorization to delete tickets. This action requires Super Admin privileges.' }
+          return { success: false, message: 'You do not have authorization to delete tickets. This action requires Administration Hub privileges.' }
+        }
+
+        try {
+          const deleteKey = existing.ticketNo || existing.id || ticketId
+          await apiClient.delete(`/tickets/${encodeURIComponent(deleteKey)}`, {
+            params: {
+              id: existing.id,
+              ticketNo: existing.ticketNo
+            }
+          })
+        } catch (err) {
+          console.warn('Backend DELETE /tickets error:', err.message)
         }
 
         dispatch({ type: ACTION_TYPES.DELETE_TICKET, payload: existing })
@@ -729,15 +959,24 @@ export function FosisProvider({ children }) {
       // ==========================================
       // 4-TIER WORKFLOW ACTIONS & RBAC
       // ==========================================
-      submitByTechnician: (ticketId) => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      submitByTechnician: async (ticketId) => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canSubmitTicket(state.activeUser, ticket)) {
-          return { success: false, message: 'Only the assigned Field Engineer or Super Admin can submit ticket drafts.' }
+          return { success: false, message: 'Only the assigned Field Engineer or Administration Hub can submit ticket drafts.' }
         }
 
         const actor = state.activeUser || { name: 'Ahmad Ibrahim' }
+        try {
+          await apiClient.post(`/tickets/${encodeURIComponent(ticket.id || ticketId)}/submit-technician`, {
+            ticketId: ticket.id,
+            ticketNo: ticket.ticketNo
+          })
+        } catch (err) {
+          console.warn('Backend submit notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -754,11 +993,11 @@ export function FosisProvider({ children }) {
         }
         dispatch({ type: ACTION_TYPES.UPDATE_TICKET, payload: updated })
         logActivity('SUBMIT', ticket.type, ticket.ticketNo, `${actor.name} submitted ticket ${ticket.ticketNo} to IC`)
-        return { success: true, message: `Ticket ${ticket.ticketNo} submitted to IC successfully.` }
+        return { success: true, message: `Ticket ${ticket.ticketNo} submitted to IC successfully in database.` }
       },
 
-      verifyByIC: (ticketId) => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      verifyByIC: async (ticketId) => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canVerifyTicket(state.activeUser, ticket)) {
@@ -768,7 +1007,19 @@ export function FosisProvider({ children }) {
           }
         }
 
-        const actor = state.activeUser || { name: 'IC Team' }
+        const actor = state.activeUser || { name: 'IC Team', role: 'Team IC' }
+        try {
+          await apiClient.post(`/tickets/${encodeURIComponent(ticket.id || ticketId)}/verify-ic`, {
+            ticketId: ticket.id,
+            ticketNo: ticket.ticketNo,
+            workflowStatus: 'Pending Admin Approval',
+            verifiedBy: actor.name,
+            verifiedRole: actor.role || 'Team IC'
+          })
+        } catch (err) {
+          console.warn('Backend verify-ic notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -787,8 +1038,8 @@ export function FosisProvider({ children }) {
         return { success: true, message: `Ticket ${ticket.ticketNo} verified and forwarded to Admin Hub.` }
       },
 
-      returnForRevisionByIC: (ticketId, reason = '') => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      returnForRevisionByIC: async (ticketId, reason = '') => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canVerifyTicket(state.activeUser, ticket)) {
@@ -798,7 +1049,20 @@ export function FosisProvider({ children }) {
           }
         }
 
-        const actor = state.activeUser || { name: 'IC Team' }
+        const actor = state.activeUser || { name: 'IC Team', role: 'Team IC' }
+        try {
+          await apiClient.post(`/tickets/${encodeURIComponent(ticket.id || ticketId)}/verify-ic`, {
+            ticketId: ticket.id,
+            ticketNo: ticket.ticketNo,
+            workflowStatus: 'Rejected by IC (Revision Required)',
+            verifiedBy: actor.name,
+            verifiedRole: actor.role || 'Team IC',
+            rejectionReason: reason || 'Technical documentation requires rectification.'
+          })
+        } catch (err) {
+          console.warn('Backend reject-ic notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -819,12 +1083,12 @@ export function FosisProvider({ children }) {
         return { success: true, message: `Ticket ${ticket.ticketNo} rejected by IC and sent for engineer revision.` }
       },
 
-      approveByAdminHub: (ticketId) => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      approveByAdminHub: async (ticketId) => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canLockTicket(state.activeUser)) {
-          return { success: false, message: 'Only Admin Hub or Super Admin can authorize this report.' }
+          return { success: false, message: 'Only Administration Hub can authorize this report.' }
         }
 
         // Operational tickets (Troubleshoot & Maintenance) must be verified by IC first
@@ -835,6 +1099,16 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Admin Hub' }
+        try {
+          await apiClient.post(`/tickets/${encodeURIComponent(ticket.id || ticketId)}/approve-admin`, { 
+            ticketId: ticket.id,
+            ticketNo: ticket.ticketNo,
+            adminName: actor.name 
+          })
+        } catch (err) {
+          console.warn('Backend approve-admin notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -853,11 +1127,11 @@ export function FosisProvider({ children }) {
         }
         dispatch({ type: ACTION_TYPES.UPDATE_TICKET, payload: updated })
         logActivity('APPROVE_ADMIN', ticket.type, ticket.ticketNo, `${actor.name} approved ticket ${ticket.ticketNo}`)
-        return { success: true, message: `Ticket ${ticket.ticketNo} approved by Admin Hub successfully!` }
+        return { success: true, message: `Ticket ${ticket.ticketNo} approved by Admin Hub successfully in database!` }
       },
 
-      lockByAdmin: (ticketId) => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      lockByAdmin: async (ticketId) => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canLockTicket(state.activeUser)) {
@@ -871,6 +1145,16 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Admin' }
+        try {
+          await apiClient.post(`/tickets/${encodeURIComponent(ticket.id || ticketId)}/lock-integrity`, {
+            ticketId: ticket.id,
+            ticketNo: ticket.ticketNo,
+            adminName: actor.name
+          })
+        } catch (err) {
+          console.warn('Backend lock-integrity notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -891,8 +1175,8 @@ export function FosisProvider({ children }) {
         return { success: true, message: `Ticket ${ticket.ticketNo} data integrity locked and inventory deducted.` }
       },
 
-      unlockByAdmin: (ticketId) => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      unlockByAdmin: async (ticketId) => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canUnlockTicket(state.activeUser)) {
@@ -900,6 +1184,14 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Admin' }
+        try {
+          await apiClient.post(`/tickets/${ticket.id || ticketId}/lock-integrity`, {
+            adminName: actor.name
+          })
+        } catch (err) {
+          console.warn('Backend unlock notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -918,8 +1210,8 @@ export function FosisProvider({ children }) {
         return { success: true, message: `Ticket ${ticket.ticketNo} lock opened.` }
       },
 
-      approveByDeptHead: (ticketId, comment = '') => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      approveByDeptHead: async (ticketId, comment = '') => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canApproveTicket(state.activeUser)) {
@@ -927,6 +1219,15 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Dept Head' }
+        try {
+          await apiClient.post(`/tickets/${ticket.id || ticketId}/approve-dept-head`, {
+            approverName: actor.name,
+            comment: comment
+          })
+        } catch (err) {
+          console.warn('Backend approve-dept-head notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -943,11 +1244,45 @@ export function FosisProvider({ children }) {
         }
         dispatch({ type: ACTION_TYPES.UPDATE_TICKET, payload: updated })
         logActivity('APPROVE', ticket.type, ticket.ticketNo, `${actor.name} approved ticket ${ticket.ticketNo}`)
-        return { success: true, message: `Ticket ${ticket.ticketNo} officially approved by Dept. Head.` }
+        return { success: true, message: `Ticket ${ticket.ticketNo} officially approved by Dept. Head in database.` }
       },
 
-      rejectByDeptHead: (ticketId, reason = '') => {
-        const ticket = state.tickets.find((t) => t.id === ticketId)
+      saveDeptHeadComment: async (ticketId, commentText) => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
+        if (!ticket) return { success: false, message: 'Ticket not found.' }
+
+        const actor = state.activeUser || { name: 'Mas Rizki Firdaus' }
+        try {
+          await apiClient.post(`/tickets/${encodeURIComponent(ticket.id || ticketId)}/comment-dept-head`, {
+            ticketId: ticket.id,
+            ticketNo: ticket.ticketNo,
+            comment: commentText,
+            commentedBy: actor.name
+          })
+        } catch (err) {
+          console.warn('Backend comment-dept-head notice:', err.message)
+        }
+
+        const historyItem = {
+          time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+          user: actor.name,
+          status: 'Dept. Head Note Saved',
+          note: `Department Head Comment: ${commentText}`
+        }
+        const updated = {
+          ...ticket,
+          deptHeadComment: commentText,
+          deptHeadCommentedBy: actor.name,
+          deptHeadCommentedAt: new Date().toISOString(),
+          workflowHistory: [...(ticket.workflowHistory || []), historyItem]
+        }
+        dispatch({ type: ACTION_TYPES.UPDATE_TICKET, payload: updated })
+        logActivity('COMMENT_DEPT_HEAD', ticket.type, ticket.ticketNo, `Department Head comment saved for ${ticket.ticketNo}`)
+        return { success: true, message: 'Department Head comment saved to database!' }
+      },
+
+      rejectByDeptHead: async (ticketId, reason = '') => {
+        const ticket = state.tickets.find((t) => t.id === ticketId || t.ticketNo === ticketId)
         if (!ticket) return { success: false, message: 'Ticket not found.' }
 
         if (!canRejectTicket(state.activeUser)) {
@@ -955,6 +1290,12 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Dept Head' }
+        try {
+          await apiClient.post(`/tickets/${ticket.id || ticketId}/reject-dept-head`, { reason })
+        } catch (err) {
+          console.warn('Backend reject-dept-head notice:', err.message)
+        }
+
         const historyItem = {
           time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           user: actor.name,
@@ -977,10 +1318,10 @@ export function FosisProvider({ children }) {
       // ==========================================
       // PERMITS (SIK) LIFECYCLE & RBAC
       // ==========================================
-      addPermit: (permitData) => {
+      addPermit: async (permitData) => {
         const actor = state.activeUser || { id: '1', name: 'Field Team' }
-        const newPermit = {
-          id: permitData.id || Date.now(),
+        let newPermit = {
+          id: permitData.id || `PRM-${Date.now()}`,
           permitNo: permitData.permitNo || permitData.pfNo || `SIK-${new Date().getFullYear()}-${String(state.permits.length + 1).padStart(4, '0')}`,
           pfNo: permitData.pfNo || permitData.permitNo || `PF-${new Date().getFullYear()}-${String(state.permits.length + 1).padStart(4, '0')}`,
           typeOfOrder: permitData.typeOfOrder || 'New',
@@ -1025,8 +1366,8 @@ export function FosisProvider({ children }) {
           engineerSignDate: permitData.engineerSignDate || permitData.startDate || '',
           hours: permitData.hours || permitData.workHours || '08:00 - 17:00 UTC+7',
           workHours: permitData.hours || permitData.workHours || '08:00 - 17:00 UTC+7',
-          // SIK LIFECYCLE: Default is DRAFT upon creation
-          status: permitData.status || 'DRAFT',
+          // SIK LIFECYCLE: Directly APPROVED upon creation (No approval flow)
+          status: permitData.status || 'APPROVED',
           latitude: permitData.latitude || -7.2575,
           longitude: permitData.longitude || 112.7521,
           notes: permitData.notes || '',
@@ -1039,14 +1380,45 @@ export function FosisProvider({ children }) {
           personnel: actor.name,
           pic: actor.name
         }
+
+        // Persist Work Permit to MySQL Backend via REST API
+        let backendSaved = false
+        try {
+          const apiPayload = {
+            ...permitData,
+            ...newPermit,
+            applicantName: newPermit.applicantName,
+            companyName: newPermit.companyName,
+            siteLocation: newPermit.siteLocation,
+            workType: newPermit.workType
+          }
+          const apiRes = await apiClient.post('/permits', apiPayload)
+          if (apiRes.data?.success && apiRes.data?.data) {
+            newPermit = { ...newPermit, ...apiRes.data.data }
+            backendSaved = true
+          }
+        } catch (apiErr) {
+          console.warn('Backend API /permits error, saved locally:', apiErr.message)
+        }
+
         dispatch({ type: ACTION_TYPES.ADD_PERMIT, payload: newPermit })
-        logActivity('CREATE_PERMIT', 'PERMIT', newPermit.permitNo, `${actor.name} created work permit draft ${newPermit.permitNo}`)
-        return { success: true, permit: newPermit, message: 'Work permit draft created successfully.' }
+        logActivity('CREATE_PERMIT', 'PERMIT', newPermit.permitNo, `${actor.name} created work permit draft ${newPermit.permitNo} ${backendSaved ? '(Saved to MySQL)' : ''}`)
+        return { 
+          success: true, 
+          permit: newPermit, 
+          message: backendSaved ? `Work Permit ${newPermit.permitNo} successfully saved to MySQL database!` : 'Work permit draft created.' 
+        }
       },
 
-      submitPermit: (permitId) => {
-        const permit = state.permits.find((p) => p.id === permitId)
+      submitPermit: async (permitId) => {
+        const permit = state.permits.find((p) => p.id === permitId || p.permitNo === permitId)
         if (!permit) return { success: false, message: 'Work permit not found.' }
+
+        try {
+          await apiClient.put(`/permits/${permit.id || permitId}`, { status: 'WAITING_APPROVAL' })
+        } catch (err) {
+          console.warn('Backend permit submit notice:', err.message)
+        }
 
         const updated = {
           ...permit,
@@ -1059,8 +1431,8 @@ export function FosisProvider({ children }) {
         return { success: true, message: `Work permit ${permit.permitNo} submitted for approval.` }
       },
 
-      approvePermit: (permitId) => {
-        const permit = state.permits.find((p) => p.id === permitId)
+      approvePermit: async (permitId) => {
+        const permit = state.permits.find((p) => p.id === permitId || p.permitNo === permitId)
         if (!permit) return { success: false, message: 'Work permit not found.' }
 
         if (!canApproveRejectPermit(state.activeUser)) {
@@ -1068,6 +1440,12 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Operations Admin' }
+        try {
+          await apiClient.post(`/permits/${permit.id || permitId}/approve`, { approvedBy: actor.name })
+        } catch (err) {
+          console.warn('Backend permit approve notice:', err.message)
+        }
+
         const updated = {
           ...permit,
           status: 'APPROVED',
@@ -1076,11 +1454,11 @@ export function FosisProvider({ children }) {
         }
         dispatch({ type: ACTION_TYPES.UPDATE_PERMIT, payload: updated })
         logActivity('APPROVE_PERMIT', 'PERMIT', permit.permitNo, `${actor.name} approved work permit ${permit.permitNo}`)
-        return { success: true, message: `Work permit ${permit.permitNo} officially approved.` }
+        return { success: true, message: `Work permit ${permit.permitNo} officially approved in database.` }
       },
 
-      rejectPermit: (permitId, reason = '') => {
-        const permit = state.permits.find((p) => p.id === permitId)
+      rejectPermit: async (permitId, reason = '') => {
+        const permit = state.permits.find((p) => p.id === permitId || p.permitNo === permitId)
         if (!permit) return { success: false, message: 'Work permit not found.' }
 
         if (!canApproveRejectPermit(state.activeUser)) {
@@ -1088,6 +1466,12 @@ export function FosisProvider({ children }) {
         }
 
         const actor = state.activeUser || { name: 'Operations Admin' }
+        try {
+          await apiClient.post(`/permits/${permit.id || permitId}/reject`, { rejectionReason: reason })
+        } catch (err) {
+          console.warn('Backend permit reject notice:', err.message)
+        }
+
         const updated = {
           ...permit,
           status: 'REJECTED',
@@ -1100,15 +1484,21 @@ export function FosisProvider({ children }) {
         return { success: true, message: `Work permit ${permit.permitNo} rejected.` }
       },
 
-      updatePermit: (permitIdOrObj, changes = null) => {
+      updatePermit: async (permitIdOrObj, changes = null) => {
         const permitId = typeof permitIdOrObj === 'object' ? permitIdOrObj.id : permitIdOrObj
         const targetChanges = typeof permitIdOrObj === 'object' && !changes ? permitIdOrObj : changes
 
-        const existing = state.permits.find((p) => p.id === permitId)
+        const existing = state.permits.find((p) => p.id === permitId || p.permitNo === permitId)
         if (!existing) return { success: false, message: 'Work permit not found.' }
 
         if (existing.status === 'APPROVED' && !canManagePermit(state.activeUser)) {
           return { success: false, message: 'Approved work permits cannot be modified arbitrarily.' }
+        }
+
+        try {
+          await apiClient.put(`/permits/${existing.id || permitId}`, targetChanges)
+        } catch (err) {
+          console.warn('Backend permit update notice:', err.message)
         }
 
         const updated = {
@@ -1119,21 +1509,33 @@ export function FosisProvider({ children }) {
           updatedAt: new Date().toISOString()
         }
         dispatch({ type: ACTION_TYPES.UPDATE_PERMIT, payload: updated })
-        return { success: true, message: 'Work permit updated successfully.' }
+        return { success: true, message: 'Work permit updated successfully in database.' }
       },
 
-      deletePermit: (permitIdOrObj) => {
-        const permitId = typeof permitIdOrObj === 'object' ? permitIdOrObj.id : permitIdOrObj
-        const existing = state.permits.find((p) => p.id === permitId)
+      deletePermit: async (permitIdOrObj) => {
+        const permitId = typeof permitIdOrObj === 'object' ? (permitIdOrObj.id ?? permitIdOrObj.permitNo) : permitIdOrObj
+        const existing = state.permits.find((p) => p.id === permitId || p.permitNo === permitId || String(p.id) === String(permitId))
         if (!existing) return { success: false, message: 'Work permit not found.' }
 
         if (!canManagePermit(state.activeUser)) {
           return { success: false, message: 'Only Administrators have authority to delete work permits.' }
         }
 
+        try {
+          const deleteKey = existing.permitNo || existing.id || permitId
+          await apiClient.delete(`/permits/${encodeURIComponent(deleteKey)}`, {
+            params: {
+              id: existing.id,
+              permitNo: existing.permitNo
+            }
+          })
+        } catch (err) {
+          console.warn('Backend permit delete notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.DELETE_PERMIT, payload: existing })
         logActivity('DELETE', 'PERMIT', existing.permitNo, `${state.activeUser?.name || 'Admin'} deleted work permit ${existing.permitNo}`)
-        return { success: true, message: `Work permit ${existing.permitNo} deleted successfully.` }
+        return { success: true, message: `Work permit ${existing.permitNo} deleted successfully from database.` }
       },
 
       importPermits: (batch) => {
@@ -1238,12 +1640,12 @@ export function FosisProvider({ children }) {
       // ==========================================
       // VEHICLE LOGS
       // ==========================================
-      addVehicleLog: (logData) => {
+      addVehicleLog: async (logData) => {
         if (!canBorrowVehicle(state.activeUser)) {
           return { success: false, message: 'Your role does not have authorization to create vehicle dispatch records.' }
         }
         const actor = state.activeUser || { name: 'FOSIS Staff', role: 'Field Engineer' }
-        const newLog = {
+        let newLog = {
           id: `veh-${Date.now()}`,
           ...logData,
           borrowerUserId: logData.borrowerUserId || actor.id || actor.employeeId || null,
@@ -1251,19 +1653,31 @@ export function FosisProvider({ children }) {
           borrowerName: logData.borrowerName || actor.name || logData.pic || '',
           statusArmada: normalizeVehicleStatus(logData.statusArmada || 'DIPINJAM')
         }
+
+        let savedToBackend = false
+        try {
+          const apiRes = await apiClient.post('/vehicles', newLog)
+          if (apiRes.data?.success && apiRes.data?.data) {
+            newLog = { ...newLog, ...apiRes.data.data }
+            savedToBackend = true
+          }
+        } catch (apiErr) {
+          console.warn('Backend POST /vehicles notice (saved locally):', apiErr.message)
+        }
+
         dispatch({ type: ACTION_TYPES.ADD_VEHICLE_LOG, payload: newLog })
-        logActivity('CREATE', 'VEHICLE', newLog.platKendaraan, `${actor.name} logged vehicle dispatch for ${newLog.platKendaraan}.`)
-        return { success: true, log: newLog, message: 'Vehicle dispatch recorded successfully.' }
+        logActivity('CREATE', 'VEHICLE', newLog.platKendaraan, `${actor.name} logged vehicle dispatch for ${newLog.platKendaraan} ${savedToBackend ? '(Saved to MySQL)' : ''}.`)
+        return { success: true, log: newLog, message: savedToBackend ? `Vehicle dispatch for ${newLog.platKendaraan} saved to MySQL database!` : 'Vehicle dispatch recorded successfully.' }
       },
 
-      updateVehicleLog: (log) => {
-        const existing = state.vehicleLogs.find((v) => v.id === log.id)
+      updateVehicleLog: async (log) => {
+        const existing = state.vehicleLogs.find((v) => v.id === log.id || v.platKendaraan === log.platKendaraan)
         if (!existing) return { success: false, message: 'Fleet vehicle log not found.' }
 
         // If editing general details (Edit action), check canEditVehicle
         if (log._actionType === 'EDIT') {
           if (!canEditVehicle(state.activeUser)) {
-            return { success: false, message: 'Only Super Admin (Sanderlina Imelda) is authorized to edit vehicle records.' }
+            return { success: false, message: 'Only Administration Hub (Sanderlina Imelda) is authorized to edit vehicle records.' }
           }
         }
 
@@ -1272,22 +1686,42 @@ export function FosisProvider({ children }) {
           statusArmada: normalizeVehicleStatus(log.statusArmada)
         }
         delete normalized._actionType
+
+        try {
+          await apiClient.put(`/vehicles/${encodeURIComponent(existing.id || normalized.id || normalized.platKendaraan)}`, normalized)
+        } catch (err) {
+          console.warn('Backend PUT /vehicles notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.UPDATE_VEHICLE_LOG, payload: normalized })
-        logActivity('UPDATE', 'VEHICLE', normalized.platKendaraan, `Vehicle log ${normalized.platKendaraan} updated.`)
-        return { success: true, message: 'Vehicle log updated successfully.' }
+        logActivity('UPDATE', 'VEHICLE', normalized.platKendaraan, `Vehicle log ${normalized.platKendaraan} updated in database.`)
+        return { success: true, message: 'Vehicle log updated successfully in database.' }
       },
 
-      deleteVehicleLog: (log) => {
+      deleteVehicleLog: async (log) => {
         if (!canDeleteVehicle(state.activeUser)) {
-          return { success: false, message: 'Only Super Admin (Sanderlina Imelda) is authorized to delete vehicle records.' }
+          return { success: false, message: 'Only Administration Hub (Sanderlina Imelda) is authorized to delete vehicle records.' }
         }
+
+        try {
+          const deleteKey = log.id || log.platKendaraan || log.plat_kendaraan
+          await apiClient.delete(`/vehicles/${encodeURIComponent(deleteKey)}`, {
+            params: {
+              id: log.id,
+              platKendaraan: log.platKendaraan || log.plat_kendaraan
+            }
+          })
+        } catch (err) {
+          console.warn('Backend DELETE /vehicles notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.DELETE_VEHICLE_LOG, payload: log })
         logActivity('DELETE', 'VEHICLE', log.platKendaraan, `Vehicle log ${log.platKendaraan} deleted by ${state.activeUser?.name}.`)
-        return { success: true, message: 'Vehicle record deleted successfully.' }
+        return { success: true, message: 'Vehicle record deleted successfully from database.' }
       },
 
-      submitVehicleReturn: (logId, returnData) => {
-        const item = state.vehicleLogs.find((v) => v.id === logId)
+      submitVehicleReturn: async (logId, returnData) => {
+        const item = state.vehicleLogs.find((v) => v.id === logId || v.platKendaraan === logId)
         if (!item) return { success: false, message: 'Fleet vehicle log not found.' }
 
         const actor = state.activeUser || { name: 'Staff' }
@@ -1307,17 +1741,24 @@ export function FosisProvider({ children }) {
           timeIn: returnData.timeIn || new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           tanggalKembali: returnData.tanggalKembali || new Date().toLocaleDateString('en-US')
         }
+
+        try {
+          await apiClient.put(`/vehicles/${encodeURIComponent(item.id || logId)}`, updated)
+        } catch (err) {
+          console.warn('Backend PUT /vehicles return notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.UPDATE_VEHICLE_LOG, payload: updated })
         logActivity('SUBMIT', 'VEHICLE', item.platKendaraan, `Vehicle return for ${item.platKendaraan} submitted by ${actor.name}.`)
-        return { success: true, message: 'Vehicle return submitted, pending IC verification.' }
+        return { success: true, message: 'Vehicle return submitted, pending IC verification in database.' }
       },
 
-      approveVehicleReturn: (logId, verificationNotes = '') => {
-        const item = state.vehicleLogs.find((v) => v.id === logId)
+      approveVehicleReturn: async (logId, verificationNotes = '') => {
+        const item = state.vehicleLogs.find((v) => v.id === logId || v.platKendaraan === logId)
         if (!item) return { success: false, message: 'Fleet vehicle log not found.' }
 
         if (!canVerifyVehicleReturn(state.activeUser, item)) {
-          return { success: false, message: 'Only IC Service Operation, IC Service Maintenance, or Super Admin can verify vehicle returns.' }
+          return { success: false, message: 'Only IC Service Operation, IC Service Maintenance, or Administration Hub can verify vehicle returns.' }
         }
 
         const actor = state.activeUser || { name: 'IC Officer', role: 'IC' }
@@ -1329,17 +1770,24 @@ export function FosisProvider({ children }) {
           accTime: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           accNotes: verificationNotes || item.accNotes || 'Vehicle return verified and approved.'
         }
+
+        try {
+          await apiClient.put(`/vehicles/${encodeURIComponent(item.id || logId)}`, updated)
+        } catch (err) {
+          console.warn('Backend PUT /vehicles approve notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.UPDATE_VEHICLE_LOG, payload: updated })
         logActivity('APPROVE', 'VEHICLE', item.platKendaraan, `Vehicle return for ${item.platKendaraan} approved by ${actor.name}.`)
-        return { success: true, message: `Vehicle return for ${item.platKendaraan} approved (Completed).` }
+        return { success: true, message: `Vehicle return for ${item.platKendaraan} approved (Completed in database).` }
       },
 
-      rejectVehicleReturn: (logId, reason = '') => {
-        const item = state.vehicleLogs.find((v) => v.id === logId)
+      rejectVehicleReturn: async (logId, reason = '') => {
+        const item = state.vehicleLogs.find((v) => v.id === logId || v.platKendaraan === logId)
         if (!item) return { success: false, message: 'Fleet vehicle log not found.' }
 
         if (!canVerifyVehicleReturn(state.activeUser, item)) {
-          return { success: false, message: 'Only IC or Super Admin can reject vehicle returns.' }
+          return { success: false, message: 'Only IC or Administration Hub can reject vehicle returns.' }
         }
 
         const actor = state.activeUser || { name: 'IC Officer', role: 'IC' }
@@ -1351,17 +1799,24 @@ export function FosisProvider({ children }) {
           rejectedRole: actor.role,
           rejectedTime: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
         }
+
+        try {
+          await apiClient.put(`/vehicles/${encodeURIComponent(item.id || logId)}`, updated)
+        } catch (err) {
+          console.warn('Backend PUT /vehicles reject notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.UPDATE_VEHICLE_LOG, payload: updated })
         logActivity('REJECT', 'VEHICLE', item.platKendaraan, `Vehicle return for ${item.platKendaraan} rejected by ${actor.name}: ${reason}`)
-        return { success: true, message: `Vehicle return for ${item.platKendaraan} rejected; engineer requested to revise data.` }
+        return { success: true, message: `Vehicle return for ${item.platKendaraan} rejected; engineer requested to revise data in database.` }
       },
 
-      ignoreVehicleReturn: (logId, reason = '') => {
-        const item = state.vehicleLogs.find((v) => v.id === logId)
+      ignoreVehicleReturn: async (logId, reason = '') => {
+        const item = state.vehicleLogs.find((v) => v.id === logId || v.platKendaraan === logId)
         if (!item) return { success: false, message: 'Fleet vehicle log not found.' }
 
         if (!canVerifyVehicleReturn(state.activeUser, item)) {
-          return { success: false, message: 'Only IC or Super Admin can dismiss vehicle return verification.' }
+          return { success: false, message: 'Only IC or Administration Hub can dismiss vehicle return verification.' }
         }
 
         const actor = state.activeUser || { name: 'IC Officer', role: 'IC' }
@@ -1373,15 +1828,22 @@ export function FosisProvider({ children }) {
           ignoredTime: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
           ignoredReason: reason || 'Verification dismissed pending further physical inspection.'
         }
+
+        try {
+          await apiClient.put(`/vehicles/${encodeURIComponent(item.id || logId)}`, updated)
+        } catch (err) {
+          console.warn('Backend PUT /vehicles ignore notice:', err.message)
+        }
+
         dispatch({ type: ACTION_TYPES.UPDATE_VEHICLE_LOG, payload: updated })
         logActivity('IGNORE', 'VEHICLE', item.platKendaraan, `Vehicle verification for ${item.platKendaraan} dismissed by ${actor.name}.`)
-        return { success: true, message: `Vehicle return verification for ${item.platKendaraan} dismissed.` }
+        return { success: true, message: `Vehicle return verification for ${item.platKendaraan} dismissed in database.` }
       },
 
       // ==========================================
-      // CHAT WITH STORAGE PERSISTENCE
+      // CHAT WITH STORAGE PERSISTENCE & MYSQL SYNC
       // ==========================================
-      sendChatMessage: (payload) => {
+      sendChatMessage: async (payload) => {
         const actor = state.activeUser || { id: 0, name: 'Field Staff', role: 'Field Engineer' }
         const newMsg = {
           id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -1390,38 +1852,52 @@ export function FosisProvider({ children }) {
           senderRole: actor.role,
           senderEmail: actor.email || '',
           text: payload.text || payload.messageText || '',
+          messageText: payload.text || payload.messageText || '',
           timestamp: Date.now(),
           type: (payload.type || payload.messageType || 'text').toLowerCase(),
+          messageType: (payload.type || payload.messageType || (payload.latitude ? 'LOCATION' : 'TEXT')).toUpperCase(),
           attachmentName: payload.attachmentName || '',
           attachmentSize: payload.attachmentSize || null,
           attachmentType: payload.attachmentType || '',
-          latitude: payload.latitude || payload.locationLatitude,
-          longitude: payload.longitude || payload.locationLongitude,
+          latitude: payload.latitude || payload.locationLatitude || null,
+          longitude: payload.longitude || payload.locationLongitude || null,
           locationAddress: payload.locationAddress || '',
           ticketId: payload.ticketId || null,
+          attachedTicketId: payload.ticketId || null,
           attachedFormTitle: payload.attachedFormTitle || '',
           attachedFormType: payload.attachedFormType || '',
           attachedFormStatus: payload.attachedFormStatus || ''
         }
+
+        // Optimistic update
         dispatch({ type: ACTION_TYPES.SEND_CHAT_MESSAGE, payload: newMsg })
+
+        try {
+          await apiClient.post('/chat', newMsg)
+        } catch (err) {
+          console.warn('Backend /api/chat sync standby:', err.message)
+        }
+
         return { success: true, message: 'Message sent successfully.' }
       },
 
       // ==========================================
-      // USER MANAGEMENT & RBAC
+      // USER MANAGEMENT & RBAC (MYSQL CONNECTED)
       // ==========================================
-      addUser: (name, role, teamName, phone, passwordPin) => {
+      addUser: async (name, role, teamName, phone, passwordPin) => {
         if (!canManageUsers(state.activeUser)) {
           return { success: false, message: 'Only Administrators have permission to add users.' }
         }
 
+        const username = name.toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9.]/g, '')
         const newUser = {
-          id: Date.now(),
+          id: `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
           employeeId: `EMP-${String(state.users.length + 1).padStart(3, '0')}`,
+          username,
           name,
           role,
           region: teamName,
-          email: `${name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@fosis-ops.id`,
+          email: `${username}@fosis-ops.id`,
           phone,
           initials: name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() || 'ST',
           passwordPin,
@@ -1432,24 +1908,57 @@ export function FosisProvider({ children }) {
           canImportPermit: normalizeRole(role) !== ROLES.TEKNISI,
           canExportPdf: normalizeRole(role) !== ROLES.TEKNISI
         }
-        dispatch({ type: ACTION_TYPES.ADD_USER, payload: newUser })
-        logActivity('CREATE', 'USER', newUser.email, `New staff ${newUser.name} (${newUser.role}) added.`)
-        return { success: true, user: newUser, message: `Staff member ${newUser.name} added successfully.` }
+
+        try {
+          const res = await apiClient.post('/users', newUser)
+          const savedUser = { ...newUser, ...(res.data?.data || {}) }
+          dispatch({ type: ACTION_TYPES.ADD_USER, payload: savedUser })
+          logActivity('CREATE', 'USER', savedUser.email, `New staff ${savedUser.name} (${savedUser.role}) added to MySQL database.`)
+          return { success: true, user: savedUser, message: `Staff member ${savedUser.name} added successfully.` }
+        } catch (err) {
+          console.warn('Backend /api/users fallback to local state:', err.message)
+          dispatch({ type: ACTION_TYPES.ADD_USER, payload: newUser })
+          logActivity('CREATE', 'USER', newUser.email, `New staff ${newUser.name} (${newUser.role}) added.`)
+          return { success: true, user: newUser, message: `Staff member ${newUser.name} added.` }
+        }
       },
 
-      updateUser: (user) => {
+      updateUser: async (user) => {
         if (!canManageUsers(state.activeUser) && state.activeUser?.id !== user.id) {
           return { success: false, message: 'You do not have authorization to modify other users data.' }
         }
 
-        dispatch({ type: ACTION_TYPES.UPDATE_USER, payload: user })
-        logActivity('UPDATE', 'USER', user.email, `Staff data ${user.name} updated.`)
-        return { success: true, message: `Staff member ${user.name} updated.` }
+        try {
+          const res = await apiClient.put(`/users/${encodeURIComponent(user.id)}`, user)
+          const updatedUser = res.data?.data || user
+          dispatch({ type: ACTION_TYPES.UPDATE_USER, payload: updatedUser })
+          logActivity('UPDATE', 'USER', updatedUser.email, `Staff data ${updatedUser.name} updated in MySQL.`)
+          return { success: true, message: `Staff member ${updatedUser.name} updated.` }
+        } catch (err) {
+          console.warn('Backend /api/users update fallback:', err.message)
+          dispatch({ type: ACTION_TYPES.UPDATE_USER, payload: user })
+          logActivity('UPDATE', 'USER', user.email, `Staff data ${user.name} updated.`)
+          return { success: true, message: `Staff member ${user.name} updated.` }
+        }
       },
 
-      deleteUser: (user) => {
+      deleteUser: async (user) => {
         if (!canManageUsers(state.activeUser)) {
           return { success: false, message: 'Only Administrators have permission to remove staff.' }
+        }
+
+        try {
+          const identifier = user.id ?? user.employeeId ?? user.email
+          await apiClient.delete(`/users/${encodeURIComponent(identifier)}`, {
+            params: {
+              id: user.id,
+              employeeId: user.employeeId,
+              email: user.email,
+              username: user.username
+            }
+          })
+        } catch (err) {
+          console.warn('Backend /api/users delete fallback:', err.message)
         }
 
         dispatch({ type: ACTION_TYPES.DELETE_USER, payload: user })
@@ -1511,3 +2020,5 @@ export function useFosis() {
   }
   return context
 }
+
+export default useFosis

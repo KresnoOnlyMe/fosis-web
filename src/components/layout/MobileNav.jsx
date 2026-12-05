@@ -6,7 +6,7 @@ import { canViewModule } from '../../utils/permissions'
 export function MobileDrawer({ open, onClose, active, onNavigate, user }) {
   const initials = user?.initials || (user?.name ? user.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase() : 'SI')
   const userName = user?.name || 'Sanderlina Imelda'
-  const userRole = user?.role || (userName === 'Sanderlina Imelda' ? 'Super Admin' : 'Staff')
+  const userRole = user?.role || (userName === 'Sanderlina Imelda' ? 'Administration Hub' : 'Staff')
 
   return (
     <div className={`drawer-backdrop ${open ? 'open' : ''}`} onClick={onClose}>

@@ -11,11 +11,12 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel
 }) {
+  const backdropMouseDownRef = React.useRef(false)
   if (!isOpen) return null
 
   const confirmBg =
     confirmTone === 'danger'
-      ? '#DC2626'
+      ? '#1E3A8A'
       : confirmTone === 'amber'
       ? '#D97706'
       : '#2563EB'
@@ -23,14 +24,22 @@ export default function ConfirmDialog({
   return (
     <div
       className="modal-backdrop"
-      onClick={onCancel}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = (e.target === e.currentTarget)
+      }}
+      onMouseUp={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+          onCancel?.()
+        }
+        backdropMouseDownRef.current = false
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         background: 'rgba(15, 23, 42, 0.55)',
         display: 'grid',
         placeItems: 'center',
-        zIndex: 99999,
+        zIndex: 1200,
         padding: 16,
         backdropFilter: 'blur(3px)'
       }}
@@ -58,8 +67,8 @@ export default function ConfirmDialog({
                 width: 36,
                 height: 36,
                 borderRadius: 10,
-                background: confirmTone === 'danger' ? '#FEE2E2' : '#EFF6FF',
-                color: confirmTone === 'danger' ? '#DC2626' : '#2563EB',
+                background: confirmTone === 'danger' ? '#E0F2FE' : '#EFF6FF',
+                color: confirmTone === 'danger' ? '#0284C7' : '#2563EB',
                 display: 'grid',
                 placeItems: 'center'
               }}

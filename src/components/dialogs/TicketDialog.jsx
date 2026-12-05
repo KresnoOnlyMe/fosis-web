@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import {
   X,
   MapPin,
@@ -6,41 +6,32 @@ import {
   Lock,
   Unlock,
   Check,
-  CheckCircle2,
   AlertTriangle,
-  FileSpreadsheet,
-  Layers,
   FileDown,
-  Navigation,
-  ExternalLink,
-  MessageSquare,
-  ShieldCheck,
   Clock,
-  Eye,
-  CornerDownRight,
-  ClipboardList,
-  Sparkles,
-  User,
-  Calendar,
-  Building,
   AlertCircle,
   Edit2,
   Trash2,
   Camera,
-  RotateCcw
+  RotateCcw,
+  CheckCircle2,
+  FileText,
+  ExternalLink,
+  ShieldCheck
 } from 'lucide-react'
 import { useFosis } from '../../context/FosisContext'
 import { useToast } from '../../context/ToastContext'
 import PrintableTicket from './PrintableTicket'
-import { canShareTicketPdfToWA, canEditRecord, isRecordCreator } from '../../utils/permissions'
+import { canShareTicketPdfToWA, canEditRecord } from '../../utils/permissions'
 
 // Status alur kerja index (1: Teknisi, 2: IC, 3: Admin, 4: Dept Head)
-function getWorkflowStepIndex(workflowStatus = '') {
+function getWorkflowStepIndex(workflowStatus = '', isLocked = false) {
+  if (isLocked) return 4
   const s = String(workflowStatus || '').toLowerCase()
   if (s.includes('draft') || s.includes('revisi') || s.includes('revision')) return 1
   if (s.includes('ic') || s.includes('submitted')) return 2
   if (s.includes('leader') || s.includes('verified')) return 3
-  if (s.includes('admin') || s.includes('locked') || s.includes('terkunci')) return 3
+  if (s.includes('admin') || s.includes('locked') || s.includes('terkunci')) return 4
   if (s.includes('head') || s.includes('sah') || s.includes('approved')) return 4
   return 1
 }
@@ -52,6 +43,7 @@ export default function TicketDialog({
   onEditTicket,
   onDeleteTicket
 }) {
+  const backdropMouseDownRef = useRef(false)
   const {
     activeUser,
     submitByTechnician,
@@ -60,6 +52,7 @@ export default function TicketDialog({
     lockByAdmin,
     unlockByAdmin,
     approveByDeptHead,
+    saveDeptHeadComment,
     permissions
   } = useFosis()
 
@@ -88,19 +81,37 @@ export default function TicketDialog({
   const [showRevisionModal, setShowRevisionModal] = useState(false)
   const [revisionReasonInput, setRevisionReasonInput] = useState('')
   const [showPrintablePreview, setShowPrintablePreview] = useState(false)
+  const [deptCommentInput, setDeptCommentInput] = useState(item?.deptHeadComment || '')
+  const [isCommentDraftSubmitted, setIsCommentDraftSubmitted] = useState(false)
+  const [isSavingComment, setIsSavingComment] = useState(false)
+
+  // Sync state if ticket prop updates
+  useEffect(() => {
+    if (item?.deptHeadComment) {
+      setDeptCommentInput(item.deptHeadComment)
+    }
+  }, [item?.deptHeadComment])
 
   if (!item) {
     return (
       <div
         className="modal-backdrop"
-        onClick={handleClose}
+        onMouseDown={(e) => {
+          backdropMouseDownRef.current = (e.target === e.currentTarget)
+        }}
+        onMouseUp={(e) => {
+          if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+            handleClose?.()
+          }
+          backdropMouseDownRef.current = false
+        }}
         style={{
           position: 'fixed',
           inset: 0,
           background: 'rgba(15, 23, 42, 0.65)',
           display: 'grid',
           placeItems: 'center',
-          zIndex: 9999,
+          zIndex: 1200,
           padding: 16,
           backdropFilter: 'blur(4px)'
         }}
@@ -142,7 +153,7 @@ export default function TicketDialog({
             <X size={16} />
           </button>
 
-          <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#FEE2E2', color: '#DC2626', display: 'grid', placeItems: 'center', margin: '0 auto 12px auto' }}>
+          <div style={{ width: 44, height: 44, borderRadius: '50%', background: '#E0F2FE', color: '#0284C7', display: 'grid', placeItems: 'center', margin: '0 auto 12px auto' }}>
             <AlertTriangle size={22} />
           </div>
           <h3 style={{ fontSize: 16, fontWeight: 900, color: '#0F172A', margin: '0 0 6px 0' }}>Ticket Not Found</h3>
@@ -185,27 +196,49 @@ export default function TicketDialog({
   const typeStr = (item.type || 'TROUBLESHOOT').toUpperCase()
   const typeBg =
     typeStr === 'TROUBLESHOOT'
-      ? '#FEE2E2'
+      ? '#E0F2FE'
       : typeStr === 'MAINTENANCE'
         ? '#E0F2FE'
         : '#FEF3C7'
   const typeColor =
     typeStr === 'TROUBLESHOOT'
-      ? '#DC2626'
+      ? '#0284C7'
       : typeStr === 'MAINTENANCE'
         ? '#0284C7'
         : '#D97706'
 
-  // PDF attachments parsing safely guarded
+  // PDF attachments parsing safely guarded (handles JSON object array or delimiter string)
   const rawAttachments = item.otdrPdfAttachments || item.otdrAttachments || ''
-  const pdfFiles = Array.isArray(rawAttachments)
-    ? rawAttachments
-    : typeof rawAttachments === 'string'
-      ? rawAttachments
+  let pdfFiles = []
+  if (Array.isArray(rawAttachments)) {
+    pdfFiles = rawAttachments
+  } else if (typeof rawAttachments === 'string' && rawAttachments.trim()) {
+    try {
+      const parsed = JSON.parse(rawAttachments)
+      pdfFiles = Array.isArray(parsed) ? parsed : [parsed]
+    } catch {
+      pdfFiles = rawAttachments
         .split(';')
         .map((f) => f.trim())
         .filter(Boolean)
-      : []
+    }
+  }
+
+  const handleOpenPdf = (file) => {
+    if (typeof file === 'object' && file.dataUrl) {
+      const win = window.open()
+      if (win) {
+        win.document.write(
+          `<html><head><title>${file.name || 'OTDR File'}</title></head><body style="margin:0;"><iframe src="${file.dataUrl}" frameborder="0" style="border:0; width:100%; height:100vh;" allowfullscreen></iframe></body></html>`
+        )
+      } else {
+        window.open(file.dataUrl, '_blank')
+      }
+    } else {
+      const filename = typeof file === 'string' ? file : file.name || 'OTDR Attachment'
+      info(`Attachment document: ${filename}`)
+    }
+  }
 
   const openGoogleMaps = () => {
     const lat = item.latitude || -7.2575
@@ -223,14 +256,22 @@ export default function TicketDialog({
   return (
     <div
       className="modal-backdrop"
-      onClick={handleClose}
+      onMouseDown={(e) => {
+        backdropMouseDownRef.current = (e.target === e.currentTarget)
+      }}
+      onMouseUp={(e) => {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+          handleClose?.()
+        }
+        backdropMouseDownRef.current = false
+      }}
       style={{
         position: 'fixed',
         inset: 0,
         background: 'rgba(15, 23, 42, 0.65)',
         display: 'grid',
         placeItems: 'center',
-        zIndex: 9999,
+        zIndex: 1200,
         padding: 16,
         backdropFilter: 'blur(4px)'
       }}
@@ -255,8 +296,8 @@ export default function TicketDialog({
         {/* ===================== DETAIL HEADER ===================== */}
         {(() => {
           const isTicketRejected = (item.workflowStatus || '').toLowerCase().includes('ditolak') || (item.workflowStatus || '').toLowerCase().includes('revisi')
-          const headerBg = isTicketRejected ? '#FEF2F2' : '#F8FAFC'
-          const headerBorder = isTicketRejected ? '#FCA5A5' : '#E2E8F0'
+          const headerBg = isTicketRejected ? '#FEF3C7' : '#F8FAFC'
+          const headerBorder = isTicketRejected ? '#FCD34D' : '#E2E8F0'
 
           return (
             <div
@@ -285,7 +326,7 @@ export default function TicketDialog({
                   {typeStr}
                 </span>
 
-                <span style={{ fontSize: 16, fontWeight: 900, color: isTicketRejected ? '#DC2626' : '#2563EB' }}>
+                <span style={{ fontSize: 16, fontWeight: 900, color: isTicketRejected ? '#B45309' : '#1E3A8A' }}>
                   {item.ticketNo}
                 </span>
 
@@ -297,9 +338,9 @@ export default function TicketDialog({
                       padding: '3px 8px',
                       fontSize: 10.5,
                       fontWeight: 800,
-                      background: isTicketRejected ? '#FEE2E2' : '#EFF6FF',
-                      color: isTicketRejected ? '#DC2626' : '#1D4ED8',
-                      border: `1px solid ${isTicketRejected ? '#FCA5A5' : '#BFDBFE'}`
+                      background: isTicketRejected ? '#FEF3C7' : '#EFF6FF',
+                      color: isTicketRejected ? '#B45309' : '#1D4ED8',
+                      border: `1px solid ${isTicketRejected ? '#FCD34D' : '#BFDBFE'}`
                     }}
                   >
                     {item.workflowStatus}
@@ -335,8 +376,8 @@ export default function TicketDialog({
                   height: 34,
                   borderRadius: '50%',
                   border: 'none',
-                  background: isTicketRejected ? '#FEE2E2' : '#F1F5F9',
-                  color: isTicketRejected ? '#DC2626' : '#475569',
+                  background: isTicketRejected ? '#FEF3C7' : '#F1F5F9',
+                  color: isTicketRejected ? '#B45309' : '#475569',
                   display: 'grid',
                   placeItems: 'center',
                   cursor: 'pointer'
@@ -465,12 +506,7 @@ export default function TicketDialog({
                 Technical Information &amp; Specifications
               </div>
 
-              <SpecRow label="Period" value={`${item.bulan || 'SEPTEMBER'} ${item.tahun || '2026'}`} />
-              <SpecRow
-                label="SLA Status"
-                value={item.slaStatus || 'IN SLA'}
-                isHighlight={item.slaStatus === 'OVER SLA'}
-              />
+              <SpecRow label="Period" value={`${item.tanggal ? `${item.tanggal} ` : ''}${item.bulan || 'SEPTEMBER'} ${item.tahun || '2026'}`} />
               {/* Conditionally Render Technical Specifications Based on Module */}
               {typeStr === 'TROUBLESHOOT' ? (
                 <>
@@ -624,28 +660,28 @@ export default function TicketDialog({
             )}
 
             {/* Revision Required Reason Notice Banner if present */}
-            {item.revisionReason && (
+            {(item.revisionReason || item.rejectionReason) && (
               <div
                 style={{
-                  background: '#FEF2F2',
+                  background: '#EFF6FF',
                   borderRadius: 12,
-                  border: '1px solid #FCA5A5',
+                  border: '1px solid #BAE6FD',
                   padding: '12px 14px',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 4
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#DC2626' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#0284C7' }}>
                   <AlertCircle size={15} />
                   <span>Revision Request Notes:</span>
                 </div>
-                <div style={{ fontSize: 11.5, color: '#991B1B' }}>
-                  {item.revisionReason}
+                <div style={{ fontSize: 11.5, color: '#0369A1' }}>
+                  {item.revisionReason || item.rejectionReason}
                 </div>
-                {item.revisionRequestedBy && (
-                  <div style={{ fontSize: 10, color: '#B91C1C', marginTop: 2 }}>
-                    Requested by: <strong>{item.revisionRequestedBy}</strong>
+                {(item.revisionRequestedBy || item.verifiedBy) && (
+                  <div style={{ fontSize: 10, color: '#0369A1', marginTop: 2 }}>
+                    Requested by: <strong>{item.revisionRequestedBy || item.verifiedBy}</strong>
                   </div>
                 )}
               </div>
@@ -778,33 +814,83 @@ export default function TicketDialog({
                   </span>
                 </div>
 
-
                 {pdfFiles.length === 0 ? (
                   <div style={{ fontSize: 11.5, color: '#15803D', fontStyle: 'italic', marginTop: 4 }}>
                     No OTDR PDF files attached yet.
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
-                    {pdfFiles.slice(0, 4).map((file, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          background: '#FFFFFF',
-                          padding: '5px 8px',
-                          borderRadius: 6,
-                          border: '1px solid #DCFCE7',
-                          fontSize: 11
-                        }}
-                      >
-                        <span style={{ color: '#0F172A' }}>{file}</span>
-                        <span style={{ fontSize: 9.5, fontWeight: 800, color: '#16A34A' }}>Valid</span>
-                      </div>
-                    ))}
-                    {pdfFiles.length > 4 && (
-                      <span style={{ fontSize: 10, color: '#15803D' }}>+ {pdfFiles.length - 4} more files</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                    {pdfFiles.slice(0, 5).map((file, idx) => {
+                      const fileName = typeof file === 'string' ? file : file.name || `OTDR_Trace_${idx + 1}.pdf`
+                      const fileSize = typeof file === 'object' && file.sizeFormatted ? file.sizeFormatted : null
+                      const hasDataUrl = typeof file === 'object' && Boolean(file.dataUrl)
+
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            background: '#FFFFFF',
+                            padding: '6px 10px',
+                            borderRadius: 6,
+                            border: '1px solid #DCFCE7',
+                            fontSize: 11,
+                            gap: 8
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                            <FileText size={13} color="#16A34A" style={{ flexShrink: 0 }} />
+                            <span
+                              style={{
+                                color: '#0F172A',
+                                fontWeight: 700,
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis'
+                              }}
+                              title={fileName}
+                            >
+                              {fileName}
+                            </span>
+                            {fileSize && (
+                              <span style={{ fontSize: 9.5, color: '#64748B', flexShrink: 0 }}>
+                                ({fileSize})
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                            {hasDataUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenPdf(file)}
+                                style={{
+                                  padding: '2px 8px',
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  background: '#EFF6FF',
+                                  color: '#1D4ED8',
+                                  border: '1px solid #BFDBFE',
+                                  borderRadius: 4,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3
+                                }}
+                              >
+                                <ExternalLink size={10} />
+                                <span>Preview</span>
+                              </button>
+                            ) : (
+                              <span style={{ fontSize: 9.5, fontWeight: 800, color: '#16A34A' }}>Valid</span>
+                            )}
+                          </div>
+                        </div>
+                      )
+                    })}
+                    {pdfFiles.length > 5 && (
+                      <span style={{ fontSize: 10, color: '#15803D' }}>+ {pdfFiles.length - 5} more files</span>
                     )}
                   </div>
                 )}
@@ -843,14 +929,14 @@ export default function TicketDialog({
                           padding: '1px 6px',
                           borderRadius: 4,
                           marginLeft: 'auto',
-                          background: (h.status || '').toLowerCase().includes('ditolak') || (h.status || '').toLowerCase().includes('reject') ? '#FEE2E2' : (h.status || '').toLowerCase().includes('disahkan') || (h.status || '').toLowerCase().includes('approved') ? '#DCFCE7' : '#EFF6FF',
-                          color: (h.status || '').toLowerCase().includes('ditolak') || (h.status || '').toLowerCase().includes('reject') ? '#DC2626' : (h.status || '').toLowerCase().includes('disahkan') || (h.status || '').toLowerCase().includes('approved') ? '#166534' : '#1D4ED8'
+                          background: (h.status || '').toLowerCase().includes('ditolak') || (h.status || '').toLowerCase().includes('reject') ? '#FEF3C7' : (h.status || '').toLowerCase().includes('disahkan') || (h.status || '').toLowerCase().includes('approved') ? '#DCFCE7' : '#EFF6FF',
+                          color: (h.status || '').toLowerCase().includes('ditolak') || (h.status || '').toLowerCase().includes('reject') ? '#B45309' : (h.status || '').toLowerCase().includes('disahkan') || (h.status || '').toLowerCase().includes('approved') ? '#166534' : '#1D4ED8'
                         }}
                       >
                         {h.status}
                       </span>
                     </div>
-                    <div style={{ color: (h.status || '').toLowerCase().includes('ditolak') || (h.status || '').toLowerCase().includes('reject') ? '#B91C1C' : '#64748B', fontSize: 10.5 }}>
+                    <div style={{ color: (h.status || '').toLowerCase().includes('ditolak') || (h.status || '').toLowerCase().includes('reject') ? '#B45309' : '#64748B', fontSize: 10.5 }}>
                       {h.note || h.status}
                     </div>
                   </div>
@@ -858,7 +944,7 @@ export default function TicketDialog({
               </div>
             </div>
 
-            {/* Dept Head Comments / Approval */}
+            {/* Dept Head Comments / Authorization */}
             <div
               style={{
                 background: '#F0FDF4',
@@ -870,13 +956,132 @@ export default function TicketDialog({
                 gap: 8
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#14532D' }}>
-                Department Head Comments (Authorization)
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#14532D', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={14} color="#16A34A" />
+                  <span>Department Head Evaluation &amp; Comments</span>
+                </div>
+                <span
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 800,
+                    padding: '2px 8px',
+                    borderRadius: 4,
+                    background: '#DCFCE7',
+                    color: '#166534',
+                    border: '1px solid #86EFAC'
+                  }}
+                >
+                  ✓ Auto-Validated via FE Admin Lock
+                </span>
               </div>
 
-              <div style={{ fontSize: 11.5, color: item.deptHeadComment ? '#14532D' : '#64748B' }}>
-                {item.deptHeadComment || 'No comments recorded from Department Head yet.'}
-              </div>
+              {item.deptHeadComment ? (
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #DCFCE7' }}>
+                  <div style={{ fontSize: 11.5, color: '#14532D', lineHeight: 1.5, fontStyle: 'italic' }}>
+                    "{item.deptHeadComment}"
+                  </div>
+                  <div style={{ fontSize: 10, color: '#15803D', marginTop: 4, fontWeight: 700 }}>
+                    Recorded by: {item.deptHeadCommentedBy || 'Mas Rizki Firdaus'} {item.deptHeadCommentedAt ? `• ${new Date(item.deptHeadCommentedAt).toLocaleString()}` : ''}
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: 11.5, color: '#64748B', fontStyle: 'italic' }}>
+                  No comments recorded from Department Head yet.
+                </div>
+              )}
+
+              {/* Input for Department Head / Authorized User */}
+              {permissions.canCommentTicket(activeUser) && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                  <textarea
+                    rows={2}
+                    value={deptCommentInput}
+                    onChange={(e) => {
+                      setDeptCommentInput(e.target.value)
+                      setIsCommentDraftSubmitted(false)
+                    }}
+                    placeholder="Write Department Head evaluation or audit note..."
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      fontSize: 11.5,
+                      borderRadius: 8,
+                      border: '1px solid #86EFAC',
+                      outline: 'none',
+                      fontFamily: 'inherit',
+                      resize: 'vertical',
+                      background: '#FFFFFF'
+                    }}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+                    {!isCommentDraftSubmitted ? (
+                      <button
+                        type="button"
+                        disabled={!deptCommentInput.trim()}
+                        onClick={() => {
+                          if (!deptCommentInput.trim()) return
+                          setIsCommentDraftSubmitted(true)
+                          info('Comment draft submitted. Click "Save Data" to commit to database.')
+                        }}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: deptCommentInput.trim() ? '#16A34A' : '#94A3B8',
+                          color: '#FFFFFF',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          cursor: deptCommentInput.trim() ? 'pointer' : 'not-allowed',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <Send size={12} />
+                        <span>Submit Comment</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isSavingComment}
+                        onClick={async () => {
+                          setIsSavingComment(true)
+                          try {
+                            const res = await saveDeptHeadComment(item.id, deptCommentInput.trim())
+                            if (res && res.success === false) {
+                              warning(res.message || 'Failed to save comment')
+                            } else {
+                              success('Department Head comment successfully saved to database!')
+                              setIsCommentDraftSubmitted(false)
+                            }
+                          } catch (err) {
+                            warning('Error saving comment: ' + err.message)
+                          } finally {
+                            setIsSavingComment(false)
+                          }
+                        }}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: 6,
+                          border: 'none',
+                          background: '#0F4C81',
+                          color: '#FFFFFF',
+                          fontSize: 11,
+                          fontWeight: 800,
+                          cursor: isSavingComment ? 'wait' : 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <CheckCircle2 size={12} />
+                        <span>{isSavingComment ? 'Saving...' : 'Save Data'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -914,7 +1119,7 @@ export default function TicketDialog({
                 cursor: 'pointer'
               }}
             >
-              <FileDown size={14} color="#DC2626" />
+              <FileDown size={14} color="#0284C7" />
               <span>PDF JRR</span>
             </button>
 
@@ -993,9 +1198,9 @@ export default function TicketDialog({
                 style={{
                   padding: '7px 14px',
                   borderRadius: 8,
-                  border: '1px solid #FECACA',
-                  background: '#FEF2F2',
-                  color: '#DC2626',
+                  border: '1px solid #CBD5E1',
+                  background: '#F8FAFC',
+                  color: '#1E3A8A',
                   fontSize: 12,
                   fontWeight: 800,
                   display: 'inline-flex',
@@ -1064,9 +1269,9 @@ export default function TicketDialog({
                     style={{
                       padding: '7px 14px',
                       borderRadius: 8,
-                      border: '1px solid #FCA5A5',
-                      background: '#FEF2F2',
-                      color: '#DC2626',
+                      border: '1px solid #FCD34D',
+                      background: '#FEF3C7',
+                      color: '#B45309',
                       fontSize: 12,
                       fontWeight: 800,
                       cursor: 'pointer',
@@ -1081,9 +1286,14 @@ export default function TicketDialog({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      verifyByIC(item.id)
-                      success(`Ticket ${item.ticketNo} verified & forwarded to Admin Hub!`)
+                    onClick={async () => {
+                      const res = await verifyByIC(item.id)
+                      if (res && res.success === false) {
+                        warning(res.message || 'Verification failed')
+                      } else {
+                        success(res?.message || `Ticket ${item.ticketNo} verified & forwarded to Admin Hub!`)
+                        handleClose()
+                      }
                     }}
                     style={{
                       padding: '7px 16px',
@@ -1104,12 +1314,24 @@ export default function TicketDialog({
             {/* ADMIN HUB AUTHORIZE REPORT / TOGGLE INTEGRITY LOCK */}
             {permissions.canLockTicket() && (
               <>
-                {!isLocked && ((item.workflowStatus || '').toLowerCase().includes('pengesahan admin') || (item.workflowStatus || '').toLowerCase().includes('admin approval')) && (
+                {!isLocked && (
+                  Boolean(item.verifiedBy) ||
+                  (item.workflowStatus || '').toLowerCase().includes('pengesahan admin') ||
+                  (item.workflowStatus || '').toLowerCase().includes('admin approval') ||
+                  (item.workflowStatus || '').toLowerCase().includes('admin') ||
+                  (item.workflowStatus || '').toLowerCase().includes('leader') ||
+                  (item.workflowStatus || '').toLowerCase().includes('verified')
+                ) && (
                   <button
                     type="button"
-                    onClick={() => {
-                      lockByAdmin(item.id)
-                      success(`Report ${item.ticketNo} authorized and locked by Admin Hub!`)
+                    onClick={async () => {
+                      const res = await lockByAdmin(item.id)
+                      if (res && res.success === false) {
+                        warning(res.message || 'Lock failed')
+                      } else {
+                        success(res?.message || `Report ${item.ticketNo} authorized and locked by Admin Hub!`)
+                        handleClose()
+                      }
                     }}
                     style={{
                       padding: '7px 16px',
@@ -1178,14 +1400,22 @@ export default function TicketDialog({
       {showRevisionModal && (
         <div
           className="modal-backdrop"
-          onClick={() => setShowRevisionModal(false)}
+          onMouseDown={(e) => {
+            backdropMouseDownRef.current = (e.target === e.currentTarget)
+          }}
+          onMouseUp={(e) => {
+            if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+              setShowRevisionModal(false)
+            }
+            backdropMouseDownRef.current = false
+          }}
           style={{
             position: 'fixed',
             inset: 0,
             background: 'rgba(15, 23, 42, 0.65)',
             display: 'grid',
             placeItems: 'center',
-            zIndex: 10000,
+            zIndex: 1200,
             padding: 16
           }}
         >
@@ -1205,7 +1435,7 @@ export default function TicketDialog({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontSize: 15, fontWeight: 800, color: '#DC2626' }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#0284C7' }}>
                 Return for Revision ({item.ticketNo})
               </div>
               <button
@@ -1271,7 +1501,7 @@ export default function TicketDialog({
                   padding: '8px 16px',
                   borderRadius: 8,
                   border: 'none',
-                  background: revisionReasonInput.trim() ? '#DC2626' : '#E2E8F0',
+                  background: revisionReasonInput.trim() ? '#0284C7' : '#E2E8F0',
                   color: revisionReasonInput.trim() ? '#FFFFFF' : '#94A3B8',
                   fontSize: 12,
                   fontWeight: 800,
@@ -1285,7 +1515,6 @@ export default function TicketDialog({
         </div>
       )}
 
-
       {/* Real Printable Document rendered for Modal Preview & window.print() */}
       {showPrintablePreview && (
         <PrintableTicket
@@ -1297,7 +1526,6 @@ export default function TicketDialog({
     </div>
   )
 }
-
 
 function SpecRow({ label, value, isHighlight = false }) {
   return (
@@ -1314,7 +1542,7 @@ function SpecRow({ label, value, isHighlight = false }) {
         style={{
           fontSize: 12,
           fontWeight: 800,
-          color: isHighlight ? '#DC2626' : '#0F172A'
+          color: isHighlight ? '#D97706' : '#0F172A'
         }}
       >
         {value}

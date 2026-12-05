@@ -10,6 +10,7 @@ import WorkflowPage from './screens/WorkflowPage'
 import VehiclePage from './screens/VehiclePage'
 import ChatPage from './screens/ChatPage'
 import UserManagementPage from './screens/UserManagementPage'
+import ChangePasswordPage from './screens/ChangePasswordPage'
 import ExecutiveOverview from './components/dashboard/ExecutiveOverview'
 import EngineerKPIDashboard from './components/dashboard/EngineerKPIDashboard'
 
@@ -20,7 +21,7 @@ import ErrorBoundary from './components/ui/ErrorBoundary'
 
 import { FosisProvider, useFosis } from './context/FosisContext'
 import { ToastProvider, useToast } from './context/ToastContext'
-import { canViewModule, canEditTicket, canCreateTicket, getVisibleTickets } from './utils/permissions'
+import { canViewModule, canEditTicket, canCreateTicket, getVisibleTickets, isSuperAdmin } from './utils/permissions'
 
 function FosisApp() {
   const {
@@ -45,7 +46,9 @@ function FosisApp() {
     approveByDeptHead,
     addPermit,
     deletePermit,
+    submitPermit,
     approvePermit,
+    rejectPermit,
     importPermits,
     addVehicleLog,
     updateVehicleLog,
@@ -166,15 +169,16 @@ function FosisApp() {
     })
   }
 
-  const handleConfirmDeleteTicket = () => {
+  const handleConfirmDeleteTicket = async () => {
     if (!ticketToDelete) return
     const targetNo = ticketToDelete.ticketNo || ticketToDelete.id
-    const res = deleteTicket(ticketToDelete.id)
+    const targetId = ticketToDelete.id || ticketToDelete.ticketNo
+    const res = await deleteTicket(targetId)
     if (res && res.success === false) {
       warning(res.message || 'Failed to delete ticket.')
     } else {
       success(`Ticket ${targetNo} removed successfully.`)
-      if (selectedTicketId === ticketToDelete.id) {
+      if (selectedTicketId === ticketToDelete.id || selectedTicketId === ticketToDelete.ticketNo) {
         setSelectedTicketId(null)
       }
     }
@@ -240,20 +244,23 @@ function FosisApp() {
         <PermitPage
           permits={permits}
           activeUser={activeUser}
-          onApprovePermit={(permit, actionOrApproved, reason) => {
+          onApprovePermit={async (permit, actionOrApproved, reason) => {
             if (actionOrApproved === 'SUBMIT') {
-              // submit permit
-              approvePermit(permit.id, 'SUBMIT')
-              info(`Work Permit ${permit.permitNo} submitted for approval.`)
-            } else if (actionOrApproved === true) {
-              const res = approvePermit(permit.id, true)
+              const res = await submitPermit(permit.id)
               if (res && res.success === false) {
                 warning(res.message)
               } else {
-                success(`Work Permit ${permit.permitNo} approved!`)
+                info(`Work Permit ${permit.permitNo} submitted for approval.`)
+              }
+            } else if (actionOrApproved === true) {
+              const res = await approvePermit(permit.id)
+              if (res && res.success === false) {
+                warning(res.message)
+              } else {
+                success(`Work Permit ${permit.permitNo} approved in database!`)
               }
             } else {
-              const res = approvePermit(permit.id, false, reason)
+              const res = await rejectPermit(permit.id, reason)
               if (res && res.success === false) {
                 warning(res.message)
               } else {
@@ -261,13 +268,18 @@ function FosisApp() {
               }
             }
           }}
-          onCreatePermit={(newPermit) => {
-            addPermit(newPermit)
-            success(`Work Permit ${newPermit.permitNo} registered successfully.`)
+          onCreatePermit={async (newPermit) => {
+            const res = await addPermit(newPermit)
+            success(res?.message || `Work Permit ${newPermit.permitNo} registered successfully.`)
           }}
-          onDeletePermit={(permit) => {
-            deletePermit(permit)
+          onDeletePermit={async (permit) => {
+            const res = await deletePermit(permit)
+            if (res && res.success === false) {
+              warning(res.message || `Failed to delete Work Permit ${permit.permitNo}.`)
+              return res
+            }
             info(`Work Permit ${permit.permitNo} deleted.`)
+            return res
           }}
           onImportPermits={(batch) => {
             importPermits(batch)
@@ -284,26 +296,26 @@ function FosisApp() {
           activeUser={activeUser}
           onSelectItem={(t) => setSelectedTicketId(t.id)}
           onEditItem={(item) => openEdit(item)}
-          onSubmitTeknisi={(item) => {
-            submitByTechnician(item.id)
-            success(`Ticket ${item.ticketNo} submitted to IC Team!`)
+          onSubmitTeknisi={async (item) => {
+            await submitByTechnician(item.id)
+            success(`Ticket ${item.ticketNo} submitted to IC Team in database!`)
           }}
-          onVerifyLeader={(item) => {
-            verifyByIC(item.id)
-            success(`Ticket ${item.ticketNo} verified by IC Team!`)
+          onVerifyLeader={async (item) => {
+            await verifyByIC(item.id)
+            success(`Ticket ${item.ticketNo} verified by IC Team in database!`)
           }}
-          onToggleLockAdmin={(item) => {
+          onToggleLockAdmin={async (item) => {
             if (item.locked) {
-              unlockByAdmin(item.id)
+              await unlockByAdmin(item.id)
               info(`Ticket ${item.ticketNo} unlocked by Admin.`)
             } else {
-              lockByAdmin(item.id)
-              success(`Ticket ${item.ticketNo} integrity locked by Admin!`)
+              await lockByAdmin(item.id)
+              success(`Ticket ${item.ticketNo} integrity locked and stock deducted in database!`)
             }
           }}
-          onApproveDeptHead={(item, note) => {
-            approveByDeptHead(item.id, note)
-            success(`Ticket ${item.ticketNo} authorized by Department Head!`)
+          onApproveDeptHead={async (item, note) => {
+            await approveByDeptHead(item.id, note)
+            success(`Ticket ${item.ticketNo} authorized by Department Head in database!`)
           }}
         />
       )
@@ -313,17 +325,19 @@ function FosisApp() {
       pageContent = (
         <VehiclePage
           logs={vehicleLogs}
-          setLogs={(updater) => {
+          setLogs={async (updater) => {
             if (typeof updater === 'function') {
               const nextList = updater(vehicleLogs)
               if (nextList.length > vehicleLogs.length) {
-                addVehicleLog(nextList[0])
-                success('New fleet dispatch log recorded!')
+                const res = await addVehicleLog(nextList[0])
+                if (res?.message) success(res.message)
+                else success('New fleet dispatch log recorded in database!')
               } else if (nextList.length < vehicleLogs.length) {
                 const deleted = vehicleLogs.find((v) => !nextList.some((n) => n.id === v.id))
                 if (deleted) {
-                  deleteVehicleLog(deleted)
-                  info(`Vehicle log ${deleted.platKendaraan} removed.`)
+                  const res = await deleteVehicleLog(deleted)
+                  if (res?.message) info(res.message)
+                  else info(`Vehicle log ${deleted.platKendaraan} removed from database.`)
                 }
               } else {
                 const updated = nextList.find((n) => {
@@ -331,8 +345,9 @@ function FosisApp() {
                   return orig && JSON.stringify(orig) !== JSON.stringify(n)
                 })
                 if (updated) {
-                  updateVehicleLog(updated)
-                  success(`Vehicle log ${updated.platKendaraan} updated!`)
+                  const res = await updateVehicleLog(updated)
+                  if (res?.message) success(res.message)
+                  else success(`Vehicle log ${updated.platKendaraan} updated in database!`)
                 }
               }
             }
@@ -356,24 +371,37 @@ function FosisApp() {
       break
 
     case 'users':
-      pageContent = (
-        <UserManagementPage
-          users={users}
-          activeUser={activeUser}
-          onUpdateUser={(updated) => {
-            updateUser(updated)
-            success(`Staff profile ${updated.name} updated successfully!`)
-          }}
-          onAddUser={(name, role, teamName, phone, passwordPin) => {
-            addUser(name, role, teamName, phone, passwordPin)
-            success(`Staff member ${name} (${role}) registered successfully!`)
-          }}
-          onDeleteUser={(target) => {
-            deleteUser(target)
-            info(`Staff member ${target.name} has been deactivated.`)
-          }}
-        />
-      )
+      if (!isSuperAdmin(activeUser)) {
+        pageContent = <ChangePasswordPage onNavigate={setActiveTab} onCancel={() => setActiveTab('dashboard')} />
+      } else {
+        pageContent = (
+          <UserManagementPage
+            users={users}
+            activeUser={activeUser}
+            onUpdateUser={(updated) => {
+              updateUser(updated)
+              success(`Staff profile ${updated.name} updated successfully!`)
+            }}
+            onAddUser={(name, role, teamName, phone, passwordPin) => {
+              addUser(name, role, teamName, phone, passwordPin)
+              success(`Staff member ${name} (${role}) registered successfully!`)
+            }}
+            onDeleteUser={async (target) => {
+              const res = await deleteUser(target)
+              if (res && res.success === false) {
+                warning(res.message || `Failed to remove ${target.name}.`)
+                return res
+              }
+              info(`Staff member ${target.name} has been deactivated.`)
+              return res
+            }}
+          />
+        )
+      }
+      break
+
+    case 'change-password':
+      pageContent = <ChangePasswordPage onNavigate={setActiveTab} onCancel={() => setActiveTab('dashboard')} />
       break
 
     case 'executive':
@@ -484,26 +512,26 @@ function FosisApp() {
         ticketData={addState.ticketData}
         startWithTypePicker={!!addState.startWithTypePicker}
         onClose={() => setAddState((v) => ({ ...v, open: false }))}
-        onSubmit={(ticketFormData) => {
+        onSubmit={async (ticketFormData) => {
           if (addState.mode === 'edit' && addState.ticketData) {
-            const res = updateTicket(addState.ticketData.id, ticketFormData)
+            const res = await updateTicket(addState.ticketData.id, ticketFormData)
             if (res && res.success === false) {
               warning(res.message || 'Failed to update ticket.')
               return res
             } else {
               const updatedNo = res?.ticket?.ticketNo || addState.ticketData.ticketNo
-              success(`Ticket ${updatedNo} updated successfully!`)
+              success(res?.message || `Ticket ${updatedNo} updated successfully!`)
               setAddState((v) => ({ ...v, open: false }))
               return res
             }
           } else {
-            const res = addTicket(ticketFormData)
+            const res = await addTicket(ticketFormData)
             if (res && res.success === false) {
               warning(res.message || 'Failed to create ticket.')
               return res
             } else {
               const createdNo = res?.ticket?.ticketNo || ticketFormData.type
-              success(`Ticket ${createdNo} created successfully!`)
+              success(res?.message || `Ticket ${createdNo} created successfully!`)
               setAddState((v) => ({ ...v, open: false }))
               return res
             }

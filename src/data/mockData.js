@@ -1,12 +1,4 @@
-export const users = [
-  { id: 1, employeeId: 'EMP-001', username: 'sanderlina.imelda', name: 'Sanderlina Imelda', role: 'Super Admin', isSuperAdmin: true, region: 'Operations HQ', email: 'sanderlina.imelda@gmail.com', phone: '+6289665805758', initials: 'SI', passwordPin: '1234567890', canCreate: true, canEdit: true, canDelete: true, canImportPermit: true, canExportPdf: true },
-  { id: 2, employeeId: 'EMP-002', username: 'rizki', name: 'Mas Rizki Firdaus', role: 'Department Head', region: 'Department Head', email: 'rizki.firdaus@fosis-ops.id', phone: '+6281155556666', initials: 'RF', passwordPin: '1122334455', canCreate: true, canEdit: true, canDelete: false, canImportPermit: true, canExportPdf: true },
-  { id: 3, employeeId: 'EMP-003', username: 'alqori', name: 'Alqori Dewantara', role: 'IC Service Operation', region: 'IC Service Operation', email: 'alqori.dewantara@fosis-ops.id', phone: '+6281210010001', initials: 'AD', passwordPin: '9988776655', canCreate: true, canEdit: true, canDelete: false, canImportPermit: true, canExportPdf: true },
-  { id: 4, employeeId: 'EMP-004', username: 'nemi', name: 'Nemi BR Ginting', role: 'IC Service Maintenance', region: 'IC Service Maintenance', email: 'nemi.ginting@fosis-ops.id', phone: '+6281333334444', initials: 'NG', passwordPin: '5566778899', canCreate: true, canEdit: true, canDelete: false, canImportPermit: true, canExportPdf: true },
-  { id: 5, employeeId: 'EMP-005', username: 'ahmad', name: 'Ahmad Ibrahim', role: 'Field Engineer', region: 'Field Team', email: 'ahmad.ibrahim@fosis-ops.id', phone: '+6281299887711', initials: 'AI', passwordPin: '123456', canCreate: true, canEdit: true, canDelete: false, canImportPermit: false, canExportPdf: false },
-  { id: 6, employeeId: 'EMP-006', username: 'admin', name: 'Operations Admin Staff', role: 'Administration', region: 'Administration Hub', email: 'admin.ops@fosis-ops.id', phone: '+6281288889999', initials: 'OA', passwordPin: '1234567890', canCreate: true, canEdit: true, canDelete: true, canImportPermit: true, canExportPdf: true },
-  { id: 7, employeeId: 'EMP-007', username: 'itadmin', name: 'IT Admin Infra', role: 'IT Admin', region: 'IT Infrastructure', email: 'it.admin@fosis-ops.id', phone: '+6281200000000', initials: 'IT', passwordPin: '1234567890', canCreate: false, canEdit: false, canDelete: false, canImportPermit: false, canExportPdf: false },
-]
+export const users = []
 
 export const tickets = [
   { id: 1, ticketNo: '[E/260901/0001]', type: 'TROUBLESHOOT', title: 'Fiber optic cable cut along Surabaya backbone route', bulan: 'SEPTEMBER', tahun: '2026', workflowStatus: 'Pending IC Verification', slaStatus: 'OVER SLA', rootCause: 'CABLE', impact: 'FO CUT', serviceImpact: 'BACKBONE', mitra: 'INTERNAL', category: 'DOWN', engineerName: 'Alqori Dewantara', createdBy: 'Alqori Dewantara', createdById: 3, siteLocationName: 'POP Surabaya Gubeng', urgent: true, locked: false, description: 'Backbone link down due to civil excavation cutting main 96-core FO trunk.', rootCauseDetails: 'Underground fiber cable physical severance caused by third-party road construction excavation.', resolutionNotes: 'Completed core splicing of 96 cores with heat-shrink protection sleeves, verified OTDR attenuation within 0.18 dB/km.' },
@@ -85,7 +77,7 @@ export const permits = [
     endDate: '2026-09-28',
     rfsDate: '2026-09-28',
     hours: '09:00 - 16:00 UTC+7',
-    status: 'PENDING',
+    status: 'APPROVED',
     safety: 'Safety Helmet, 4-Gas Detector, Safety Tripod Harness, Air Blower Exhaust',
     equipment: 'Industrial 4-Gas Atmospheric Detector, Positive Pressure Air Blower, Rescue Tripod',
     testResults: [
@@ -261,6 +253,6 @@ export const vehicleLogs = [
 
 export const chatMessages = [
   { id: 1, sender: 'Alqori Dewantara', role: 'IC Service Operation', text: 'Field team has arrived on site, OTDR trace analysis is currently underway.', time: '19:10', mine: false },
-  { id: 2, sender: 'Sanderlina Imelda', role: 'Super Admin', text: 'Acknowledged. Please attach the Job Result Report once optical measurements are finalized.', time: '19:14', mine: true },
+  { id: 2, sender: 'Sanderlina Imelda', role: 'Administration Hub', text: 'Acknowledged. Please attach the Job Result Report once optical measurements are finalized.', time: '19:14', mine: true },
   { id: 3, sender: 'Nemi BR Ginting', role: 'IC Service Maintenance', text: 'Updated real-time GPS telemetry dispatched to operational channel.', time: '19:18', mine: false, location: true },
 ]

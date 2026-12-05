@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { Plus, Search, Filter, RotateCcw, AlertTriangle, Wrench } from 'lucide-react'
+import { Plus, Search, Filter, RotateCcw } from 'lucide-react'
 import TicketList from '../components/ui/TicketList'
-import { Button } from '../components/ui/Primitives'
+
 import { useFosis } from '../context/FosisContext'
 import { normalizeRole, ROLES, canCreateTicket } from '../utils/permissions'
 import { FOSIS_CONSTANTS } from '../components/dialogs/AddTicketDialog'
@@ -145,7 +145,7 @@ export default function OperationsListPage({ type, onSelect, onEdit, onAdd }) {
               padding: '8px 16px',
               borderRadius: 10,
               border: 'none',
-              background: isTroubleshoot ? '#DC2626' : '#0284C7',
+              background: '#0284C7',
               color: '#FFFFFF',
               fontSize: 12,
               fontWeight: 800,

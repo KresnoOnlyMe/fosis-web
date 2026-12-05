@@ -3,21 +3,16 @@ import {
   Bell,
   BriefcaseBusiness,
   ChevronDown,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   MapPin,
   User,
   Clock,
-  CheckCircle2,
-  AlertTriangle,
-  FileText,
-  Truck,
-  ExternalLink,
-  ShieldCheck
+  KeyRound,
+  LogOut
 } from 'lucide-react'
 import { useFosis } from '../../context/FosisContext'
-import { normalizeRole, ROLES } from '../../utils/permissions'
+import { normalizeRole, ROLES, isSuperAdmin } from '../../utils/permissions'
 
 const TITLES = {
   dashboard: [
@@ -55,6 +50,10 @@ const TITLES = {
   users: [
     'Team Access',
     'User & Permission Management'
+  ],
+  'change-password': [
+    'Change Password',
+    'FOSIS Account Password Update'
   ]
 }
 
@@ -62,6 +61,7 @@ export default function TopBar({
   active,
   onNavigate,
   user,
+  onLogout,
   online,
   onToggleOnline,
   pendingSync,
@@ -78,9 +78,11 @@ export default function TopBar({
 
   const [showJobsPopover, setShowJobsPopover] = useState(false)
   const [showNotificationsPopover, setShowNotificationsPopover] = useState(false)
+  const [showProfilePopover, setShowProfilePopover] = useState(false)
 
   const jobsRef = useRef(null)
   const notifRef = useRef(null)
+  const profileRef = useRef(null)
 
   // Close dropdown popovers on outside click
   useEffect(() => {
@@ -90,6 +92,9 @@ export default function TopBar({
       }
       if (notifRef.current && !notifRef.current.contains(event.target)) {
         setShowNotificationsPopover(false)
+      }
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setShowProfilePopover(false)
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
@@ -130,12 +135,12 @@ export default function TopBar({
             id: `notif-rev-${t.id}`,
             type: 'ticket',
             title: `Revision Required: ${t.ticketNo}`,
-            message: t.revisionReason || t.notes || `Ticket "${t.title}" returned by IC Team Leader for corrections.`,
+            message: t.revisionReason || t.rejectionReason || t.notes || `Ticket "${t.title}" returned by IC Team Leader for corrections.`,
             timestamp: t.updatedAt || t.createdAt || Date.now() - 1800000,
             ticket: t,
             category: 'REVISION',
-            badgeBg: '#FEE2E2',
-            badgeColor: '#DC2626'
+            badgeBg: '#E0F2FE',
+            badgeColor: '#0284C7'
           })
         }
       }
@@ -276,14 +281,6 @@ export default function TopBar({
       {/* LEFT AREA */}
       <div className="topbar-left">
         <button
-          className="icon-btn mobile-menu-btn"
-          onClick={onMenu}
-          aria-label="Buka menu"
-        >
-          <Menu size={20} />
-        </button>
-
-        <button
           className="sidebar-toggle-btn"
           onClick={onToggleSidebar}
           title={sidebarCollapsed ? 'Buka sidebar' : 'Ciutkan sidebar'}
@@ -305,6 +302,7 @@ export default function TopBar({
           onClick={() => {
             setShowJobsPopover((prev) => !prev)
             setShowNotificationsPopover(false)
+            setShowProfilePopover(false)
           }}
           title="Click to view active jobs"
           style={{
@@ -344,7 +342,7 @@ export default function TopBar({
               borderRadius: 16,
               border: '1px solid #E2E8F0',
               boxShadow: '0 16px 36px -4px rgba(15, 23, 42, 0.18)',
-              zIndex: 1000,
+              zIndex: 1100,
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column'
@@ -486,6 +484,7 @@ export default function TopBar({
             onClick={() => {
               setShowNotificationsPopover((prev) => !prev)
               setShowJobsPopover(false)
+              setShowProfilePopover(false)
             }}
             style={{
               cursor: 'pointer',
@@ -513,7 +512,7 @@ export default function TopBar({
                 borderRadius: 16,
                 border: '1px solid #E2E8F0',
                 boxShadow: '0 16px 36px -4px rgba(15, 23, 42, 0.18)',
-                zIndex: 1000,
+                zIndex: 1100,
                 overflow: 'hidden',
                 display: 'flex',
                 flexDirection: 'column'
@@ -672,15 +671,207 @@ export default function TopBar({
           )}
         </div>
 
-        {/* Profile Card */}
-        <button type="button" className="header-profile">
-          <div className="avatar">{user?.initials || 'U'}</div>
-          <div className="header-profile-copy">
-            <strong>{user?.name || '-'}</strong>
-            <span>{user?.role || '-'}</span>
-          </div>
-          <ChevronDown size={15} />
-        </button>
+        {/* Profile Card & Account Dropdown */}
+        <div style={{ position: 'relative' }} ref={profileRef}>
+          <button
+            type="button"
+            className="header-profile"
+            onClick={() => {
+              setShowProfilePopover((prev) => !prev)
+              setShowJobsPopover(false)
+              setShowNotificationsPopover(false)
+            }}
+            aria-label="Menu Akun"
+            aria-expanded={showProfilePopover}
+            style={{ cursor: 'pointer' }}
+          >
+            <div className="avatar">{user?.initials || (user?.name ? user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'SI')}</div>
+            <div className="header-profile-copy">
+              <strong>{user?.name || '-'}</strong>
+              <span>{user?.role || '-'}</span>
+            </div>
+            <ChevronDown
+              size={15}
+              style={{
+                transform: showProfilePopover ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.15s ease'
+              }}
+            />
+          </button>
+
+          {/* SIAKAD-Style Account Dropdown Card */}
+          {showProfilePopover && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 10px)',
+                right: 0,
+                width: 'min(330px, 92vw)',
+                background: '#FFFFFF',
+                borderRadius: 16,
+                border: '1px solid #E2E8F0',
+                boxShadow: '0 18px 40px rgba(15, 23, 42, 0.16)',
+                zIndex: 1100,
+                padding: '18px',
+                boxSizing: 'border-box'
+              }}
+            >
+              {/* 1. Bagian Atas Kartu (Identitas Utama) */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div
+                  style={{
+                    width: 58,
+                    height: 58,
+                    borderRadius: 12,
+                    border: '2px solid #F59E0B',
+                    background: 'linear-gradient(135deg, #0B2354, #1E3A8A)',
+                    color: '#FFFFFF',
+                    fontSize: 18,
+                    fontWeight: 800,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0
+                  }}
+                >
+                  {user?.initials || (user?.name ? user.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'SI')}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+                  <span
+                    style={{
+                      fontSize: 13.5,
+                      fontWeight: 800,
+                      color: '#0F172A',
+                      lineHeight: 1.25,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                    title={String(user?.name || 'Sanderlina Imelda').toUpperCase()}
+                  >
+                    {String(user?.name || 'Sanderlina Imelda').toUpperCase()}
+                  </span>
+                  <span style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                    {user?.employeeId || 'EMP-001'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowProfilePopover(false)
+                      if (isSuperAdmin(user)) {
+                        onNavigate?.('users')
+                      } else {
+                        onNavigate?.('change-password')
+                      }
+                    }}
+                    style={{
+                      marginTop: 6,
+                      background: '#0B2354',
+                      color: '#FFFFFF',
+                      border: 'none',
+                      borderRadius: 6,
+                      padding: '4px 10px',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      cursor: 'pointer',
+                      width: 'fit-content'
+                    }}
+                  >
+                    <KeyRound size={11} />
+                    <span>Kelola Akun</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Garis Pemisah Tipis */}
+              <div style={{ margin: '14px 0', borderTop: '1px solid #F1F5F9' }} />
+
+              {/* 3. Grid Informasi 2 Kolom (Unit Operasional Dihapus Sepenuhnya) */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 12px' }}>
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    DIVISI / ROLE
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    {user?.role || 'Administration Hub'}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    ACTIVE YEAR
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    2026
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    OPERATIONAL REGION
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', marginTop: 2 }}>
+                    {user?.region || 'Jakarta / Surabaya'}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                    STATUS
+                  </div>
+                  <span
+                    style={{
+                      background: '#DCFCE7',
+                      color: '#15803D',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: '2px 10px',
+                      borderRadius: 6,
+                      display: 'inline-block',
+                      marginTop: 2
+                    }}
+                  >
+                    Active
+                  </span>
+                </div>
+              </div>
+
+              {/* Divider */}
+              <div style={{ margin: '14px 0 10px', borderTop: '1px dashed #CBD5E1' }} />
+
+              {/* Sign Out Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfilePopover(false)
+                  onLogout?.()
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  width: '100%',
+                  padding: '8px 10px',
+                  border: 'none',
+                  background: 'transparent',
+                  color: '#1E3A8A',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  borderRadius: 8,
+                  transition: 'background 0.15s ease'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = '#F1F5F9' }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent' }}
+              >
+                <LogOut size={16} color="#1E3A8A" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   )

@@ -1,5 +1,5 @@
 import React from 'react'
-import { MapPin, Navigation } from 'lucide-react'
+import { MapPin } from 'lucide-react'
 import { MapContainer, TileLayer, Marker, Popup, ZoomControl } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -10,10 +10,10 @@ const SURABAYA_LNG = 112.7521
 
 const pinIcon = L.divIcon({
   className: '',
-  html: `<div style="background: linear-gradient(135deg, #16a34a, #15803d); border: 2.5px solid #ffffff; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.45); color: #fff;">📍</div>`,
-  iconSize: [34, 34],
-  iconAnchor: [17, 17],
-  popupAnchor: [0, -17]
+  html: `<div style="background: #16A34A; border: 2.5px solid #ffffff; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.45); color: #fff;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>`,
+  iconSize: [32, 32],
+  iconAnchor: [16, 16],
+  popupAnchor: [0, -16]
 })
 
 export default function LiveGeolocation({

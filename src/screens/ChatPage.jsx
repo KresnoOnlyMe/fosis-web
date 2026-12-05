@@ -5,13 +5,11 @@ import {
   Send,
   MessageSquare,
   CheckCheck,
-  ExternalLink,
   FileText,
   ClipboardList,
   Search,
   X,
   Users,
-  CornerDownRight,
   Info
 } from 'lucide-react'
 
@@ -169,7 +167,6 @@ export default function ChatPage({
       )
     }
   }
-
 
   const openGoogleMaps = (lat, lng) => {
     const url = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
@@ -394,7 +391,7 @@ export default function ChatPage({
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <MapPin
                             size={16}
-                            color={isMe ? '#FDE047' : '#DC2626'}
+                            color={isMe ? '#FDE047' : '#0284C7'}
                             style={{ flexShrink: 0 }}
                           />
                           <span
@@ -599,7 +596,7 @@ export default function ChatPage({
                 cursor: 'pointer'
               }}
             >
-              <MapPin size={14} color="#DC2626" />
+              <MapPin size={14} color="#0284C7" />
               <span>📍 Kirim Lokasi GPS</span>
             </button>
 

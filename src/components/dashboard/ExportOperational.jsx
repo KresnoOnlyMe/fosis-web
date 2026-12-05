@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { Download, FileSpreadsheet, FileText, Presentation, Filter, CheckCircle2, ShieldCheck } from 'lucide-react'
+import { Download, FileSpreadsheet, FileText, Presentation, Filter, ShieldCheck } from 'lucide-react'
 import { useToast } from '../../context/ToastContext'
 import { useFosis } from '../../context/FosisContext'
 import { canExportFormat, isSuperAdmin } from '../../utils/permissions'
@@ -8,9 +8,19 @@ export default function ExportOperational({ tickets = [] }) {
   const { success, info, warning } = useToast()
   const { activeUser } = useFosis()
 
-  const [period, setPeriod] = useState('ALL') // 'ALL', 'WEEKLY', 'MONTHLY'
+  const [period, setPeriod] = useState('ALL') // 'ALL', 'MONTHLY', '6_MONTHS', '1_YEAR'
   const [typeFilter, setTypeFilter] = useState('ALL') // 'ALL', 'TROUBLESHOOT', 'MAINTENANCE', 'ADMINISTRASI'
   const [isPreparingPrint, setIsPreparingPrint] = useState(false)
+
+  const getPeriodLabel = (p) => {
+    const labels = {
+      ALL: 'All Periods',
+      MONTHLY: 'This Month',
+      '6_MONTHS': 'Last 6 Months',
+      '1_YEAR': 'Last 1 Year'
+    }
+    return labels[p] || 'All Periods'
+  }
 
   // Determine allowed export formats based on user role
   const allowExcel = canExportFormat(activeUser, 'EXCEL')
@@ -33,31 +43,41 @@ export default function ExportOperational({ tickets = [] }) {
     // 2. Filter by Period
     if (period !== 'ALL') {
       const now = new Date()
-      result = result.filter((t) => {
-        if (!t.createdAt && !t.bulan) return true
-        if (period === 'MONTHLY') {
-          const nowMonth = now.getMonth() // 0-11
-          const indoMonths = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER']
-          const enMonths = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER']
-          
-          const targetIndo = indoMonths[nowMonth]
-          const targetEn = enMonths[nowMonth]
-          const itemBulan = String(t.bulan || '').toUpperCase().trim()
+      const indoMonths = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER']
+      const enMonths = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER']
 
-          if (itemBulan) {
-            return itemBulan === targetIndo || itemBulan === targetEn
+      const resolveTicketDate = (t) => {
+        if (t.bulan) {
+          const itemBulan = String(t.bulan).toUpperCase().trim()
+          let mIdx = indoMonths.indexOf(itemBulan)
+          if (mIdx === -1) mIdx = enMonths.indexOf(itemBulan)
+          if (mIdx !== -1) {
+            const yr = parseInt(t.tahun, 10) || now.getFullYear()
+            const day = parseInt(t.tanggal, 10) || 1
+            return new Date(yr, mIdx, day)
           }
-
-          if (t.createdAt) {
-            const ticketDate = new Date(t.createdAt)
-            return ticketDate.getMonth() === nowMonth && ticketDate.getFullYear() === now.getFullYear()
-          }
-          return true
         }
-        if (period === 'WEEKLY') {
-          if (!t.createdAt) return true
-          const diffDays = (now - new Date(t.createdAt)) / (1000 * 60 * 60 * 24)
-          return diffDays <= 7
+        if (t.createdAt) {
+          const parsed = new Date(t.createdAt)
+          if (!isNaN(parsed.getTime())) return parsed
+        }
+        return null
+      }
+
+      result = result.filter((t) => {
+        const ticketDate = resolveTicketDate(t)
+        if (!ticketDate) return true
+
+        if (period === 'MONTHLY') {
+          return ticketDate.getMonth() === now.getMonth() && ticketDate.getFullYear() === now.getFullYear()
+        }
+        if (period === '6_MONTHS') {
+          const cutoff = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate())
+          return ticketDate >= cutoff && ticketDate <= now
+        }
+        if (period === '1_YEAR') {
+          const cutoff = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate())
+          return ticketDate >= cutoff && ticketDate <= now
         }
         return true
       })
@@ -69,12 +89,14 @@ export default function ExportOperational({ tickets = [] }) {
   // SLA Summary Metrics for report
   const metrics = useMemo(() => {
     const total = filteredTickets.length
-    const met = filteredTickets.filter(
-      (t) => (t.slaStatus || '').toLowerCase().includes('meet') || (t.slaStatus || '').toLowerCase().includes('aman')
-    ).length
-    const breached = filteredTickets.filter(
-      (t) => (t.slaStatus || '').toLowerCase().includes('breach') || (t.slaStatus || '').toLowerCase().includes('over')
-    ).length
+    const met = filteredTickets.filter((t) => {
+      const s = String(t.slaStatus || t.maintenanceStatus || t.adminStatus || '').toLowerCase()
+      return s.includes('in sla') || s.includes('met') || s.includes('meet') || s.includes('aman') || s.includes('done')
+    }).length
+    const breached = filteredTickets.filter((t) => {
+      const s = String(t.slaStatus || '').toLowerCase()
+      return s.includes('breach') || s.includes('over')
+    }).length
     const rate = total > 0 ? Math.round((met / total) * 100) : 100
 
     return { total, met, breached, rate }
@@ -83,7 +105,7 @@ export default function ExportOperational({ tickets = [] }) {
   // --- 1. EXCEL EXPORT (Structured XML/HTML Table format with UTF-8 BOM) ---
   const handleExportExcel = () => {
     if (!allowExcel) {
-      warning('Role Anda tidak memiliki otorisasi untuk ekspor format Excel.')
+      warning('Your role is not authorized to export in Excel format.')
       return
     }
 
@@ -95,8 +117,7 @@ export default function ExportOperational({ tickets = [] }) {
     const userName = activeUser?.name || 'FOSIS Staff'
     const userRole = activeUser?.role || 'Operations'
     const exportTime = new Date().toLocaleString('en-US')
-    const periodLabel =
-      period === 'WEEKLY' ? 'Weekly (Last 7 Days)' : period === 'MONTHLY' ? 'Monthly (Current Month)' : 'All Periods'
+    const periodLabel = getPeriodLabel(period)
 
     let tableHtml = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -207,10 +228,10 @@ export default function ExportOperational({ tickets = [] }) {
     }, 350)
   }
 
-  // --- 3. PPT / PRESENTATION EXPORT (Executive Slide Deck HTML for Dept Head & Super Admin) ---
+  // --- 3. PPT / PRESENTATION EXPORT (Executive Slide Deck HTML for Dept Head & Administration Hub) ---
   const handleExportPPT = () => {
     if (!allowPpt) {
-      warning('Executive presentation format is only accessible to Department Head and Super Admin roles.')
+      warning('Executive presentation format is only accessible to Department Head and Administration Hub roles.')
       return
     }
 
@@ -221,8 +242,7 @@ export default function ExportOperational({ tickets = [] }) {
 
     const userName = activeUser?.name || 'FOSIS Staff'
     const userRole = activeUser?.role || 'Executive'
-    const periodLabel =
-      period === 'WEEKLY' ? 'Weekly (Last 7 Days)' : period === 'MONTHLY' ? 'Monthly (This Month)' : 'All Periods'
+    const periodLabel = getPeriodLabel(period)
 
     // Generate standalone, responsive, print/display executive slide presentation
     const pptHtml = `
@@ -278,7 +298,7 @@ export default function ExportOperational({ tickets = [] }) {
                 <div class="metric-lbl">Target Achieved</div>
               </div>
               <div class="metric-card">
-                <div class="metric-val" style="color: #F87171;">${metrics.breached}</div>
+                <div class="metric-val" style="color: #38BDF8;">${metrics.breached}</div>
                 <div class="metric-lbl">SLA Breached</div>
               </div>
             </div>
@@ -314,7 +334,7 @@ export default function ExportOperational({ tickets = [] }) {
                     <td>${(t.title || t.deskripsi || '-').substring(0, 35)}</td>
                     <td>${t.engineerName || t.pic || '-'}</td>
                     <td>${t.siteLocationName || t.site || '-'}</td>
-                    <td><span style="font-weight: 700; color: ${(t.slaStatus || '').includes('Breach') || (t.slaStatus || '').includes('OVER') ? '#F87171' : '#4ADE80'};">${t.slaStatus || 'In SLA'}</span></td>
+                    <td><span style="font-weight: 700; color: ${(t.slaStatus || '').includes('Breach') || (t.slaStatus || '').includes('OVER') ? '#38BDF8' : '#4ADE80'};">${t.slaStatus || 'In SLA'}</span></td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -371,8 +391,8 @@ export default function ExportOperational({ tickets = [] }) {
                   fontWeight: 800,
                   padding: '2px 6px',
                   borderRadius: 6,
-                  background: isSuper ? '#FEF3F2' : '#EEF2FF',
-                  color: isSuper ? '#B42318' : '#4338CA',
+                  background: isSuper ? '#EFF6FF' : '#EEF2FF',
+                  color: isSuper ? '#1E3A8A' : '#4338CA',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 3
@@ -426,12 +446,13 @@ export default function ExportOperational({ tickets = [] }) {
               }}
             >
               <option value="ALL">All Periods</option>
-              <option value="WEEKLY">Weekly (Last 7 Days)</option>
-              <option value="MONTHLY">Monthly (This Month)</option>
+              <option value="MONTHLY">This Month</option>
+              <option value="6_MONTHS">Last 6 Months</option>
+              <option value="1_YEAR">Last 1 Year</option>
             </select>
           </div>
 
-          {/* Module Type Selector (for Super Admin, Dept Head, and Admin) */}
+          {/* Module Type Selector (for Administration Hub, Dept Head, and Admin) */}
           {(isSuper || isDeptHead || activeUser?.role === 'Staff Administrasi') && (
             <div style={{ flex: '1 1 120px' }}>
               <label style={{ fontSize: 10, fontWeight: 700, color: '#64748B', display: 'block', marginBottom: 4 }}>
@@ -478,7 +499,7 @@ export default function ExportOperational({ tickets = [] }) {
           }}
         >
           <span>Selected Data: <b>{filteredTickets.length} Tickets</b></span>
-          <span style={{ fontSize: 10.5, color: metrics.rate >= 80 ? '#16A34A' : '#DC2626', fontWeight: 700 }}>
+          <span style={{ fontSize: 10.5, color: metrics.rate >= 80 ? '#16A34A' : '#0284C7', fontWeight: 700 }}>
             SLA: {metrics.rate}%
           </span>
         </div>
@@ -540,15 +561,15 @@ export default function ExportOperational({ tickets = [] }) {
                 cursor: 'pointer',
                 transition: 'all 0.15s ease'
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#DC2626')}
+              onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0284C7')}
               onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#CBD5E1')}
             >
-              <FileText size={15} color="#DC2626" />
+              <FileText size={15} color="#0284C7" />
               <span>PDF</span>
             </button>
           )}
 
-          {/* PPT Button for Dept Head & Super Admin */}
+          {/* PPT Button for Dept Head & Administration Hub */}
           {allowPpt && (
             <button
               type="button"
@@ -569,10 +590,10 @@ export default function ExportOperational({ tickets = [] }) {
                 cursor: 'pointer',
                 transition: 'all 0.15s ease'
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#E11D48')}
+              onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#0284C7')}
               onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#CBD5E1')}
             >
-              <Presentation size={15} color="#E11D48" />
+              <Presentation size={15} color="#0284C7" />
               <span>PPT</span>
             </button>
           )}
@@ -626,7 +647,7 @@ export default function ExportOperational({ tickets = [] }) {
             </div>
             <div style={{ textAlign: 'right', fontSize: 11, color: '#475569' }}>
               <div>Print Date: <b>{new Date().toLocaleDateString('en-US')}</b></div>
-              <div>Period: <b>{period}</b></div>
+              <div>Period: <b>{getPeriodLabel(period)}</b></div>
             </div>
           </div>
         </div>
@@ -644,7 +665,7 @@ export default function ExportOperational({ tickets = [] }) {
           </div>
           <div style={{ border: '1px solid #CBD5E1', borderRadius: 8, padding: 8 }}>
             <div style={{ fontSize: 10, color: '#64748B', textTransform: 'uppercase' }}>SLA Compliance</div>
-            <div style={{ fontSize: 16, fontWeight: 900, color: metrics.rate >= 80 ? '#16A34A' : '#DC2626' }}>
+            <div style={{ fontSize: 16, fontWeight: 900, color: metrics.rate >= 80 ? '#16A34A' : '#0284C7' }}>
               {metrics.rate}%
             </div>
           </div>

@@ -1,11 +1,15 @@
 import React, { useState } from 'react'
 import {
-  RadioTower,
+  ShieldCheck,
   Eye,
   EyeOff,
   ArrowRight,
   AlertCircle,
-  User
+  User,
+  Activity,
+  FileCheck,
+  Truck,
+  Lock
 } from 'lucide-react'
 import { authService } from '../services/authService'
 
@@ -23,12 +27,12 @@ export default function LoginPage({ onLoginSuccess }) {
     const cleanPw = password.trim()
 
     if (!cleanId) {
-      setError('Username is required.')
+      setError('Username or Email is required.')
       return
     }
 
     if (!cleanPw) {
-      setError('PIN is required.')
+      setError('PIN / Access Key is required.')
       return
     }
 
@@ -36,11 +40,11 @@ export default function LoginPage({ onLoginSuccess }) {
     setLoading(true)
 
     try {
-      await new Promise((r) => setTimeout(r, 300))
+      await new Promise((r) => setTimeout(r, 250))
       const user = await authService.login(cleanId, cleanPw, true)
       onLoginSuccess?.(user)
     } catch (err) {
-      setError(err.message || 'Login failed. Please check your username and PIN.')
+      setError(err.message || 'Sign-in failed. Please verify your username and PIN.')
     } finally {
       setLoading(false)
     }
@@ -48,225 +52,259 @@ export default function LoginPage({ onLoginSuccess }) {
 
   return (
     <div
+      className="fosis-login-page"
       style={{
         minHeight: '100vh',
         width: '100vw',
         display: 'flex',
-        overflow: 'hidden',
-        background: '#060B19',
-        fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif"
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        background: `linear-gradient(rgba(11, 35, 84, 0.85), rgba(15, 23, 42, 0.92)), url('/assets/login-technician.jpg') center/cover no-repeat fixed`,
+        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
       }}
     >
-      <style>{`
-        .noc-login-input::placeholder {
-          color: #64748B;
-          opacity: 1;
-        }
-        .noc-login-input:focus {
-          outline: none;
-        }
-      `}</style>
-
-      {/* LEFT 60% HERO & BRANDING */}
+      {/* LEFT 58% ENTERPRISE IDENTITY & TECHNICIAN VISUAL PANEL */}
       <section
+        className="fosis-login-left"
         style={{
-          flex: '1 1 60%',
-          background: "linear-gradient(180deg, rgba(6, 11, 25, 0.85) 0%, rgba(6, 11, 25, 0.25) 45%, rgba(6, 11, 25, 0.1) 100%), url('/assets/bg-network.png') no-repeat bottom center / cover",
-          padding: '56px 64px',
+          flex: '1 1 58%',
+          background: 'transparent',
+          padding: '48px 56px',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'flex-start'
+          justifyContent: 'space-between',
+          color: '#FFFFFF',
+          position: 'relative'
         }}
       >
-        {/* Brand Header Kiri Atas */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 16,
-            marginBottom: 44
-          }}
-        >
-          <RadioTower
-            size={42}
-            color="#22D3EE"
-            style={{ filter: 'drop-shadow(0 0 10px rgba(34, 211, 238, 0.65))' }}
-          />
-          <div
-            style={{
-              fontSize: 12.5,
-              fontWeight: 600,
-              letterSpacing: '1.6px',
-              color: '#7DD3FC',
-              lineHeight: 1.45,
-              textTransform: 'uppercase'
-            }}
-          >
-            <div>FIELD OPERATION SUPPORT</div>
-            <div>&amp; INTEGRATED SYSTEM</div>
+        <div>
+          {/* Official Logo & Company Badge */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28 }}>
+            <img
+              src="/assets/fosis-icon.png"
+              alt="FOSIS"
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                objectFit: 'cover',
+                background: 'transparent',
+                overflow: 'hidden',
+                flexShrink: 0,
+                boxShadow: '0 4px 14px rgba(0, 0, 0, 0.35)'
+              }}
+            />
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: 8,
+                background: 'rgba(255, 255, 255, 0.12)',
+                backdropFilter: 'blur(8px)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#93C5FD',
+                letterSpacing: '0.4px'
+              }}
+            >
+              <ShieldCheck size={14} color="#60A5FA" />
+              <span>PT NAP INFO LINTAS NUSA</span>
+            </div>
+          </div>
+
+          <h1 style={{ margin: 0, fontSize: 32, fontWeight: 900, lineHeight: 1.25, color: '#FFFFFF', letterSpacing: '-0.5px' }}>
+            Field Operation Support &amp; Integrated System
+          </h1>
+
+          <p style={{ fontSize: 13.5, color: '#CBD5E1', lineHeight: 1.6, maxWidth: 520, marginTop: 14 }}>
+            Pusat operasional terintegrasi pemantauan tiket gangguan fiber optik, pemeliharaan preventif, perizinan kerja (SIK), pelacakan armada armada lapangan, dan rantai otorisasi bertingkat.
+          </p>
+
+          {/* 3 Operational Pillars */}
+          <div style={{ marginTop: 36, display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 520 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: 'rgba(37, 99, 235, 0.25)',
+                  border: '1px solid rgba(96, 165, 250, 0.35)',
+                  color: '#60A5FA',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Activity size={18} />
+              </div>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#F1F5F9' }}>
+                  Incident &amp; SLA Compliance Tracking
+                </div>
+                <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2, lineHeight: 1.45 }}>
+                  Monitoring real-time MTTR, titik putus FO, redaman kabel, dan indikator SLA tanpa toleransi risiko.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: 'rgba(16, 185, 129, 0.25)',
+                  border: '1px solid rgba(52, 211, 153, 0.35)',
+                  color: '#34D399',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <FileCheck size={18} />
+              </div>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#F1F5F9' }}>
+                  Rantai Otorisasi 4-Tier &amp; Work Permits (SIK)
+                </div>
+                <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2, lineHeight: 1.45 }}>
+                  Validasi digital berjenjang dari Field Engineer, IC Leader, Admin Operasional, hingga Dept. Head.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: 'rgba(245, 158, 11, 0.25)',
+                  border: '1px solid rgba(251, 191, 36, 0.35)',
+                  color: '#FBBF24',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Truck size={18} />
+              </div>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#F1F5F9' }}>
+                  Fleet Logistics &amp; Live Radar GPS
+                </div>
+                <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 2, lineHeight: 1.45 }}>
+                  Pelacakan armada darat, serah-terima peminjaman, serta status BBM dan odometer real-time.
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Judul Utama */}
-        <h1 style={{ margin: 0 }}>
-          <div
-            style={{
-              fontSize: 38,
-              fontWeight: 800,
-              color: '#FFFFFF',
-              lineHeight: 1.2
-            }}
-          >
-            Integrated Operations System
-          </div>
-          <div
-            style={{
-              fontSize: 56,
-              fontWeight: 900,
-              color: '#FFFFFF',
-              letterSpacing: '-1px',
-              lineHeight: 1.15,
-              marginTop: 4
-            }}
-          >
-            FOSIS WEB
-          </div>
-        </h1>
-
-        {/* Deskripsi */}
-        <p
-          style={{
-            fontSize: 14.5,
-            color: '#94A3B8',
-            maxWidth: 500,
-            lineHeight: 1.65,
-            marginTop: 18,
-            marginBottom: 0
-          }}
-        >
-          Integrated operational platform for managing trouble tickets, preventive maintenance, work permits (SIK), fleet vehicles, and 4-tier hierarchical verification workflow.
-        </p>
+        {/* Footer */}
+        <div style={{ fontSize: 11, color: '#94A3B8', borderTop: '1px solid rgba(255, 255, 255, 0.1)', paddingTop: 16 }}>
+         &bull; Secured Enterprise Network Operations &bull; Hak Cipta Dilindungi Muhammad Kresno Nur Hidayat
+        </div>
       </section>
 
-      {/* RIGHT 40% LOGIN FORM */}
+      {/* RIGHT 42% ENTERPRISE LOGIN FORM */}
       <section
+        className="fosis-login-right"
         style={{
-          flex: '1 1 40%',
-          background: 'radial-gradient(circle at 50% 40%, #111C35 0%, #0A1020 100%)',
+          flex: '0 1 42%',
+          background: 'transparent',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '40px 48px',
-          borderLeft: '1px solid rgba(255, 255, 255, 0.05)'
+          padding: '36px 28px',
+          overflowY: 'auto'
         }}
       >
         <div
           style={{
             width: '100%',
-            maxWidth: 390,
-            padding: '40px 34px',
-            borderRadius: 16,
-            background: 'rgba(15, 23, 42, 0.72)',
-            backdropFilter: 'blur(16px)',
-            WebkitBackdropFilter: 'blur(16px)',
-            border: '1px solid rgba(34, 211, 238, 0.4)',
-            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55), 0 0 24px rgba(34, 211, 238, 0.1)'
+            maxWidth: 400,
+            padding: '36px 30px',
+            borderRadius: 18,
+            background: '#FFFFFF',
+            border: '1px solid rgba(255, 255, 255, 0.15)',
+            boxShadow: '0 25px 60px rgba(0, 0, 0, 0.45)'
           }}
         >
-          {/* Header Brand di Dalam Kartu Login */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 14,
-              marginBottom: 16
-            }}
-          >
-            <RadioTower
-              size={42}
-              color="#22D3EE"
-              style={{ filter: 'drop-shadow(0 0 10px rgba(34, 211, 238, 0.65))' }}
-            />
-            <span
+          {/* Header Mobile / Brand */}
+          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+            <img
+              src="/assets/fosis-icon.png"
+              alt="FOSIS"
               style={{
-                fontSize: 36,
-                fontWeight: 900,
-                color: '#FFFFFF',
-                letterSpacing: '0.5px'
+                width: 52,
+                height: 52,
+                borderRadius: 14,
+                objectFit: 'cover',
+                background: 'transparent',
+                overflow: 'hidden',
+                marginBottom: 12,
+                boxShadow: '0 4px 14px rgba(11, 35, 84, 0.25)'
               }}
-            >
-              FOSIS
-            </span>
+            />
+            <h2 style={{ fontSize: 20, fontWeight: 900, color: '#0F172A', margin: '0 0 6px 0', letterSpacing: '-0.3px' }}>
+              Sign In to FOSIS Portal
+            </h2>
+            <p style={{ fontSize: 12.5, color: '#64748B', margin: 0 }}>
+              Enter your official operational staff credentials.
+            </p>
           </div>
 
-          {/* Login Title & Subtitle */}
-          <h2
-            style={{
-              fontSize: 20,
-              fontWeight: 800,
-              color: '#FFFFFF',
-              margin: '0 0 4px 0'
-            }}
-          >
-            Login
-          </h2>
-          <p
-            style={{
-              fontSize: 12.5,
-              fontWeight: 500,
-              color: '#94A3B8',
-              margin: '0 0 26px 0'
-            }}
-          >
-            Field Support Authentication
-          </p>
-
-          {/* Error Message */}
+          {/* Semantic Error Alert (Zero-Red Policy: Amber/Yellow Tone) */}
           {error && (
             <div
               style={{
-                borderRadius: 8,
-                background: 'rgba(239, 68, 68, 0.15)',
-                border: '1px solid rgba(239, 68, 68, 0.4)',
-                padding: '10px 12px',
+                borderRadius: 10,
+                background: '#FEF3C7',
+                border: '1px solid #FDE68A',
+                padding: '10px 14px',
                 fontSize: 12,
-                color: '#FCA5A5',
+                color: '#B45309',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
-                marginBottom: 16
+                marginBottom: 18
               }}
             >
-              <AlertCircle size={16} style={{ flexShrink: 0 }} />
-              <span>{error}</span>
+              <AlertCircle size={16} color="#D97706" style={{ flexShrink: 0 }} />
+              <span style={{ fontWeight: 600 }}>{error}</span>
             </div>
           )}
 
-          {/* Form Login */}
+          {/* Form */}
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Field: Username */}
             <div>
               <label
                 htmlFor="login-identifier"
                 style={{
                   display: 'block',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: '#E2E8F0',
-                  marginBottom: 8
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#334155',
+                  marginBottom: 6
                 }}
               >
-                Username
+                Staff Username / Email
               </label>
               <div
                 style={{
-                  background: 'rgba(10, 16, 32, 0.75)',
-                  border: '1px solid #334155',
-                  borderRadius: 8,
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: 10,
                   height: 44,
-                  padding: '0 14px',
+                  padding: '0 12px',
                   display: 'flex',
-                  alignItems: 'center'
+                  alignItems: 'center',
+                  transition: 'border-color 0.15s ease'
                 }}
               >
                 <input
@@ -279,42 +317,40 @@ export default function LoginPage({ onLoginSuccess }) {
                     setIdentifier(e.target.value)
                     if (error) setError('')
                   }}
-                  placeholder="Enter your username"
-                  className="noc-login-input"
+                  placeholder="Enter staff username or email..."
                   style={{
                     flex: 1,
                     background: 'transparent',
                     border: 'none',
-                    fontSize: 13,
-                    color: '#F8FAFC',
-                    fontWeight: 500
+                    fontSize: 12.5,
+                    color: '#0F172A',
+                    outline: 'none'
                   }}
                 />
-                <User size={16} color="#94A3B8" style={{ flexShrink: 0, marginLeft: 8 }} />
+                <User size={16} color="#94A3B8" style={{ flexShrink: 0, marginLeft: 6 }} />
               </div>
             </div>
 
-            {/* Field: PIN */}
             <div>
               <label
                 htmlFor="login-password"
                 style={{
                   display: 'block',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: '#E2E8F0',
-                  marginBottom: 8
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#334155',
+                  marginBottom: 6
                 }}
               >
-                PIN
+                PIN / Access Key
               </label>
               <div
                 style={{
-                  background: 'rgba(10, 16, 32, 0.75)',
-                  border: '1px solid #334155',
-                  borderRadius: 8,
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: 10,
                   height: 44,
-                  padding: '0 14px',
+                  padding: '0 12px',
                   display: 'flex',
                   alignItems: 'center'
                 }}
@@ -329,15 +365,14 @@ export default function LoginPage({ onLoginSuccess }) {
                     setPassword(e.target.value)
                     if (error) setError('')
                   }}
-                  placeholder="Enter your PIN"
-                  className="noc-login-input"
+                  placeholder="Enter access PIN / password..."
                   style={{
                     flex: 1,
                     background: 'transparent',
                     border: 'none',
-                    fontSize: 13,
-                    color: '#F8FAFC',
-                    fontWeight: 500
+                    fontSize: 12.5,
+                    color: '#0F172A',
+                    outline: 'none'
                   }}
                 />
                 <button
@@ -352,7 +387,7 @@ export default function LoginPage({ onLoginSuccess }) {
                     display: 'grid',
                     placeItems: 'center',
                     flexShrink: 0,
-                    marginLeft: 8
+                    marginLeft: 6
                   }}
                   aria-label={showPassword ? 'Hide PIN' : 'Show PIN'}
                 >
@@ -361,32 +396,35 @@ export default function LoginPage({ onLoginSuccess }) {
               </div>
             </div>
 
-            {/* Tombol: Sign In */}
             <button
               type="submit"
               disabled={loading}
               style={{
-                marginTop: 10,
-                height: 46,
-                borderRadius: 8,
+                marginTop: 8,
+                height: 44,
+                borderRadius: 10,
                 border: 'none',
-                background: '#2563EB',
+                background: '#1E3A8A',
                 color: '#FFFFFF',
-                fontSize: 14,
-                fontWeight: 700,
+                fontSize: 13,
+                fontWeight: 800,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
                 cursor: loading ? 'wait' : 'pointer',
-                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
+                boxShadow: '0 4px 12px rgba(30, 58, 138, 0.25)',
                 transition: 'background 0.15s ease'
               }}
             >
-              <span>{loading ? 'Verifying...' : 'Sign In'}</span>
+              <span>{loading ? 'Validating Credentials...' : 'Sign In to Operational Portal'}</span>
               {!loading && <ArrowRight size={16} />}
             </button>
           </form>
+
+          <div style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid #F1F5F9', textAlign: 'center', fontSize: 11, color: '#64748B' }}>
+            Restricted Access &bull; SSL-Encrypted Session
+          </div>
         </div>
       </section>
     </div>
